@@ -29,8 +29,8 @@
       "android": { "buildType": "apk" },
       "env": {
         "APP_VARIANT": "preview",
-        "EXPO_PUBLIC_API_URL": "https://api-preboletas.sicar.com.mx:7201",
-        "EXPO_PUBLIC_WS_URL": "wss://api-preboletas.sicar.com.mx:7201/ws"
+        "EXPO_PUBLIC_API_URL": "https://189.254.214.110:7202",
+        "EXPO_PUBLIC_WS_URL": "wss://189.254.214.110:7202/ws"
       }
     },
     "production": {
@@ -40,8 +40,8 @@
       "android": { "buildType": "app-bundle" },
       "env": {
         "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://api-preboletas.sicar.com.mx:7201",
-        "EXPO_PUBLIC_WS_URL": "wss://api-preboletas.sicar.com.mx:7201/ws"
+        "EXPO_PUBLIC_API_URL": "https://189.254.214.110:7202",
+        "EXPO_PUBLIC_WS_URL": "wss://189.254.214.110:7202/ws"
       }
     }
   },
