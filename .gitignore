@@ -45,3 +45,9 @@ example
 # Preboletas: credenciales de Firebase (se suben a EAS como archivo) y variables locales
 google-services.json
 .env
+
+# Secretos y credenciales (el .gitignore de 02_Preboletas NO aplica a este repo: se publica aparte)
+# Llaves y almacenes de llaves (los certificados PÚBLICOS de certificados/*.crt sí van en Git)
+*.pfx
+*.keystore
+.claude/settings.local.json
