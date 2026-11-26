@@ -3,6 +3,8 @@
  *
  * - `APP_VARIANT` lo pone cada perfil de `eas.json`. Solo en `development` se permite `http://` sin cifrar,
  *   porque en desarrollo la API corre en la PC (http://<IP>:7230). Nunca en preview ni en producción.
+ * - En preview y production la API usa un certificado autofirmado: la app confía solo en él para el host de
+ *   la API (plugins/conCertificadosApi.js; los certificados públicos van en certificados/, ver su LEEME.md).
  * - `GOOGLE_SERVICES_JSON` es el archivo de Firebase subido a EAS como variable de tipo archivo
  *   (no va en Git). Sin él, el build sale sin push.
  * - Aquí no van secretos: todo lo que entra al APK se puede extraer.
@@ -13,6 +15,27 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const ID_PROYECTO_EAS = "d27b2ef3-636e-4199-a32f-31a1e6646e7f";
 
 const esDesarrollo = process.env.APP_VARIANT === "development";
+
+/**
+ * Builds que se reparten (preview y production): la app confía SOLO en el certificado autofirmado de la API
+ * (plugins/conCertificadosApi.js + certificados/). En development (y sin APP_VARIANT) no se aplica.
+ */
+const conCertificadoPropio = process.env.APP_VARIANT === "preview" || process.env.APP_VARIANT === "production";
+
+/** Host(s) de la API para el network_security_config. En preview/production deben ser https/wss. */
+function hostsApi(): string[] {
+  const urls = [process.env.EXPO_PUBLIC_API_URL, process.env.EXPO_PUBLIC_WS_URL];
+  return urls.map((texto, i) => {
+    const url = new URL((texto ?? "").trim() || "invalida://");
+    const esperado = i === 0 ? "https:" : "wss:";
+    if (url.protocol !== esperado) {
+      throw new Error(
+        `${i === 0 ? "EXPO_PUBLIC_API_URL" : "EXPO_PUBLIC_WS_URL"} debe empezar con ${esperado}// en ${process.env.APP_VARIANT} (eas.json).`,
+      );
+    }
+    return url.hostname;
+  });
+}
 
 const archivoFirebase = process.env.GOOGLE_SERVICES_JSON;
 
@@ -82,6 +105,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         },
       },
     ],
+    // Va al final: declara el network_security_config (en preview/production manda sobre usesCleartextTraffic).
+    ...(conCertificadoPropio ? [["./plugins/conCertificadosApi", { hosts: hostsApi() }] as [string, unknown]] : []),
   ],
   experiments: {
     typedRoutes: true,

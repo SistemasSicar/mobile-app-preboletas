@@ -170,8 +170,8 @@ Una app instalada **no puede guardar secretos**. Por eso obtiene el token direct
 
 | Variable | Desarrollo | Producción |
 |---|---|---|
-| `EXPO_PUBLIC_API_URL` | Túnel https o `http://<IP de tu PC>:7230` | `https://api-preboletas.sicar.com.mx:7201` |
-| `EXPO_PUBLIC_WS_URL` | Igual, con `wss://` o `ws://` + `/ws` | `wss://api-preboletas.sicar.com.mx:7201/ws` |
+| `EXPO_PUBLIC_API_URL` | Túnel https o `http://<IP de tu PC>:7230` | `https://189.254.214.110:7202` (preview y production) |
+| `EXPO_PUBLIC_WS_URL` | Igual, con `wss://` o `ws://` + `/ws` | `wss://189.254.214.110:7202/ws` |
 | `EXPO_PUBLIC_ENTRA_TENANT_ID` | Inquilino CITROJUGO | El mismo |
 | `EXPO_PUBLIC_ENTRA_CLIENT_ID` | Registro "Preboletas" | El mismo |
 
@@ -183,6 +183,12 @@ Una app instalada **no puede guardar secretos**. Por eso obtiene el token direct
 - **Reparto:** la app es de uso interno: **no** va a la Play Store. Se reparte el APK del perfil `preview`.
 - **Desarrollo:** el teléfono **no** ve `localhost` de tu PC. Usa la IP de la red local o un túnel https (cloudflared).
   - Android bloquea `http://` por defecto. Si hace falta, permite tráfico sin cifrar **solo en el perfil `development`** (`expo-build-properties`). **Nunca** en producción.
+- **Certificado de la API (preview y production):** la API usa un certificado **autofirmado** (con la IP en el SAN).
+  La app confía **solo** en ese certificado, y solo para el host de la API, con `network_security_config`
+  (`plugins/conCertificadosApi.js`). El certificado **público** va en `certificados/api_preboletas_AAAAMMDD.crt`
+  (fecha de vencimiento); caben dos a la vez para renovar sin cortar el servicio. Procedimiento en `certificados/LEEME.md`.
+  Sin certificado, el build de preview/production se detiene. **Nunca** una llave privada en el repositorio.
+  Pruebas del plugin: `npm test`.
 - **Credenciales de push (Firebase / FCM):**
   - La cuenta de servicio de FCM es secreta. Se sube a **EAS** (`eas credentials`), **nunca** al repositorio.
   - `google-services.json` va fuera de Git y se pasa como archivo de EAS.
