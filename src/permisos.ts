@@ -23,6 +23,14 @@ export function unidadesConPermiso(yo: Yo, permiso: "precios_diarios" | "autoriz
   return yo.permisos.filter((p) => p.permiso === permiso).map((p) => p.unidad_negocio_id);
 }
 
+/**
+ * Propuestas de precio: la API solo manda las que la persona puede ver (Admin, `autorizar_precios` en la
+ * unidad, quien la propuso y el comprador dueño). Un comprador ve al menos las suyas; un basculista sin
+ * `autorizar_precios` nunca ve ninguna, así que no se le ofrece la lista.
+ */
+export const puedeVerPropuestas = (yo: Yo) =>
+  esAdmin(yo) || esComprador(yo) || unidadesConPermiso(yo, "autorizar_precios").length > 0;
+
 /** Precio del día: el Admin o quien tiene `precios_diarios` en alguna unidad (la API responde 403 a los demás). */
 export const puedeVerPrecios = (yo: Yo) => esAdmin(yo) || unidadesConPermiso(yo, "precios_diarios").length > 0;
 
