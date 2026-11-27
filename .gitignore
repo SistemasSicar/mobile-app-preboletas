@@ -30,8 +30,9 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# Variables de entorno: cualquier .env (.env, .env.local, .env.production, .env.*.local…) menos la plantilla.
+.env*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -42,9 +43,8 @@ example
 /ios
 /android
 
-# Preboletas: credenciales de Firebase (se suben a EAS como archivo) y variables locales
+# Preboletas: credenciales de Firebase (se suben a EAS como archivo)
 google-services.json
-.env
 
 # Secretos y credenciales (el .gitignore de 02_Preboletas NO aplica a este repo: se publica aparte)
 # Llaves y almacenes de llaves (los certificados PÚBLICOS de certificados/*.crt sí van en Git)
