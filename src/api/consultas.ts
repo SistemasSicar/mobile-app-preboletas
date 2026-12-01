@@ -7,6 +7,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api } from "./cliente";
 import type {
+  CandidataConciliacion,
   Aviso,
   Bascula,
   BoletaActualizada,
@@ -59,6 +60,7 @@ export const claves = {
   conciliaciones: ["conciliaciones"] as const,
   listaConciliaciones: ["conciliaciones", "lista"] as const,
   conciliacion: (id: number) => ["conciliaciones", "detalle", id] as const,
+  candidatas: (id: number, texto: string) => ["conciliaciones", "buscar", id, texto] as const,
   // Catálogos: cambian poco.
   tiposPago: ["catalogo", "tipos-pago"] as const,
   compradores: ["catalogo", "compradores"] as const,
@@ -309,6 +311,22 @@ export function useConciliacion(id: number) {
     queryKey: claves.conciliacion(id),
     queryFn: () => api.get<DetalleConciliacion>(`/conciliaciones/${id}`),
     enabled: Number.isFinite(id) && id > 0,
+  });
+}
+
+/**
+ * Preboletas para ligar una boleta por conciliar: por folio (`PB-0123` o `123`), nombre o cuenta del proveedor,
+ * solo en la unidad de la boleta. `texto` ya viene listo (`textoBusquedaPreboleta`); null = no buscar.
+ * Cada texto es su propia llave: una respuesta de un texto anterior nunca se muestra con el actual.
+ * La API decide quién recibe resultados: quien no puede resolverla recibe lista vacía; si no la ve, 404.
+ */
+export function useBuscarCandidatas(incidenciaId: number, texto: string | null) {
+  return useQuery({
+    queryKey: claves.candidatas(incidenciaId, texto ?? ""),
+    queryFn: () =>
+      api.get<CandidataConciliacion[]>(`/conciliaciones/${incidenciaId}/preboletas${consulta({ buscar: texto ?? "", limite: 20 })}`),
+    enabled: texto !== null && Number.isFinite(incidenciaId) && incidenciaId > 0,
+    staleTime: 30_000,
   });
 }
 

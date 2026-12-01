@@ -48,7 +48,7 @@
     "android": "expo run:android",
     "tipos-api": "npx --yes -p typescript@5 -p openapi-typescript@7 openapi-typescript http://localhost:7230/openapi.json -o src/api/esquema.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"plugins/*.test.js\"",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"plugins/*.test.js\" \"src/*.test.ts\"",
     "lint": "expo lint",
     "doctor": "npx expo-doctor"
   },
