@@ -50,6 +50,7 @@ export function Desplegable({
   icono,
   peligro = false,
   titulo,
+  abiertoAlInicio = false,
   children,
 }: {
   /** Texto del botón que abre el formulario. */
@@ -59,11 +60,13 @@ export function Desplegable({
   peligro?: boolean;
   /** Título dentro del recuadro abierto (si no, se repite `texto`). */
   titulo?: string;
+  /** Empieza abierto (ej. al llegar desde un aviso para resolver justo eso). */
+  abiertoAlInicio?: boolean;
   /** Recibe `cerrar` para cerrarse solo al terminar. */
   children: (cerrar: () => void) => ReactNode;
 }) {
   const { c } = useTema();
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState(abiertoAlInicio);
   const cerrar = () => setAbierto(false);
   if (!abierto) {
     return <Boton texto={texto} icono={icono} variante="secundario" onPress={() => setAbierto(true)} />;

@@ -89,7 +89,12 @@ Responde siempre en **español**. Escribe en español los nombres de variables, 
 | Nueva preboleta | Botón flotante "Nueva" en Inicio (Comprador o Admin). Proveedor y fruta de D365, caja permitida, kilos o cajas con rango, fecha (7 píldoras), comprador (Admin), precio del día y propuesta si se cambia | `GET /proveedores`, `GET /frutas`, `GET /unidades`, `GET /tipos-caja`, `GET /tipos-pago`, `GET /unidades/{u}/precio-dia/{fruta}`, `POST /preboletas` |
 
 - **Cancelar una propuesta no existe en la API:** una propuesta nueva para el mismo destino reemplaza a la pendiente.
-- **Avisos y push** abren la conciliación, el detalle o las propuestas según lo que traigan (`rutaDeAviso` en `src/push/push.ts`).
+- **Avisos y push** abren la pantalla donde se **atiende** el aviso, por la pantalla puente `/aviso` (`app/(app)/aviso.tsx`):
+  `rutaDeAviso` arma la ruta y `destinoDeAviso` (`src/push/push.ts`) pregunta a la API si la persona puede resolverlo ahora.
+  - Conciliación con `puede_resolver` → `/conciliacion/{id}`. Sobre-entrega o faltante pendiente (Admin o Comprador) → `/incidencias?id=`.
+    Propuesta pendiente con `puede_resolver` → `/propuestas?id=`. Las dos listas con `?id=` muestran solo esa, con el formulario abierto.
+  - Ya resuelta, sin permiso o informativo (cierre a mano, cambio de comprador…) → el detalle de la preboleta.
+  - El push no trae el tipo de incidencia: `GET /conciliaciones/{id}` responde 404 si no es de conciliación.
 
 **Fase 3 (lo mismo que el panel), hecha:**
 
@@ -204,7 +209,7 @@ Una app instalada **no puede guardar secretos**. Por eso obtiene el token direct
   3. Regístralo con `POST /dispositivos` (`plataforma: "android"`, `nombre_dispositivo` = modelo del teléfono).
 - **Si niega el permiso:** la app sigue funcionando. Los avisos llegan igual a la campana.
 - **Recibir push:** hacen falta dos cosas: el teléfono registrado y el canal `push` que da el Admin en el panel.
-- **Al tocar un push:** `data` trae `preboleta_id`, `incidencia_id` o `propuesta_id`. Abre esa pantalla.
+- **Al tocar un push:** `data` trae `preboleta_id`, `incidencia_id` o `propuesta_id`. Abre la pantalla donde se atiende (ver §3, "Avisos y push").
 - **Canal de Android:** `avisos`, importancia alta (`defaultChannel` en `app.config.ts`). La API manda cada push con
   `channelId: "avisos"` y `priority: "high"` (`CANAL_ANDROID` en `app/integraciones/expo_push.py`). Si se cambia el nombre, cámbialo en los dos lados.
 - **Contenido:** el push no trae precios ni montos. No los agregues.
@@ -325,6 +330,7 @@ mobile-app-preboletas/
 │   ├── (app)/_layout.tsx       tiempo real, registro push y apertura de avisos
 │   ├── (app)/(pestanas)/       _layout (pestañas), index (Inicio), pendientes (pestaña "Incidencias"), avisos
 │   ├── (app)/leer-qr.tsx       escáner (lo abre el botón flotante de Inicio)
+│   ├── (app)/aviso.tsx         puente al tocar un aviso: abre donde se atiende (o el detalle)
 │   ├── (app)/menu.tsx          menú del encabezado: consultas, administración y perfil (título = rol)
 │   ├── (app)/preboleta/nueva.tsx  crear preboleta (Comprador o Admin)
 │   ├── (app)/preboleta/[id]/   index (detalle), entrada (cajas, via qr o manual)

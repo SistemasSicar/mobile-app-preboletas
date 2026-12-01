@@ -1,7 +1,7 @@
 /**
- * Avisos (la campana): `GET /notificaciones`. Tocar un aviso lo marca como leído y abre su preboleta;
- * "Marcar todos" usa `POST /notificaciones/leidas` sin ids. Incidencias y propuestas tienen pantalla
- * propia hasta la Fase 2: por ahora se abre la preboleta relacionada.
+ * Avisos (la campana): `GET /notificaciones`. Tocar un aviso lo marca como leído y abre la pantalla donde
+ * se atiende (`/aviso` decide: conciliación, incidencia, propuesta o el detalle de la preboleta);
+ * "Marcar todos" usa `POST /notificaciones/leidas` sin ids.
  */
 import { useRouter, type Href } from "expo-router";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
@@ -58,9 +58,9 @@ export default function Avisos() {
 
   const abrir = (a: Aviso) => {
     if (!a.leida) marcar.mutate([a.id]);
-    // Misma regla que al tocar un push: conciliación, detalle de la preboleta o propuestas.
+    // Misma regla que al tocar un push: la pantalla donde se atiende el aviso (o el detalle de la preboleta).
     const ruta = rutaDeAviso(a);
-    if (ruta !== "/avisos") router.push(ruta as Href);
+    if (ruta) router.push(ruta as Href);
   };
 
   return (

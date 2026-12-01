@@ -2,7 +2,7 @@
  * Grupo con sesión. Aquí viven:
  * - el tiempo real (WebSocket) mientras haya sesión,
  * - el registro del teléfono para push y la apertura de la pantalla al tocar un aviso
- *   (también cuando el push abrió la app desde cerrada).
+ *   (también cuando el push abrió la app desde cerrada): va a `/aviso`, que decide dónde se atiende.
  */
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter, type Href } from "expo-router";
@@ -26,7 +26,7 @@ export default function LayoutConSesion() {
 
     const abrir = (r: Notifications.NotificationResponse) => {
       const datos = r.notification.request.content.data as Record<string, unknown> | undefined;
-      router.push(rutaDeAviso(datos) as Href);
+      router.push((rutaDeAviso(datos) ?? "/avisos") as Href);
       // Que el mismo aviso no vuelva a abrir la pantalla en el siguiente arranque.
       Notifications.clearLastNotificationResponse();
     };
@@ -42,6 +42,8 @@ export default function LayoutConSesion() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fondo } }}>
         <Stack.Screen name="(pestanas)" />
         <Stack.Screen name="leer-qr" />
+        {/* Puente al tocar un aviso: se reemplaza por la pantalla donde se atiende (sin animación propia). */}
+        <Stack.Screen name="aviso" options={{ animation: "none" }} />
         <Stack.Screen name="preboleta/nueva" />
         <Stack.Screen name="preboleta/[id]/index" />
         <Stack.Screen name="preboleta/[id]/entrada" />
