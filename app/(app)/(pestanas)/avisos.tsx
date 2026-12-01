@@ -1,27 +1,32 @@
 /**
- * Avisos (la campana): `GET /notificaciones`. Tocar un aviso lo marca como leído y abre la pantalla donde
- * se atiende (`/aviso` decide: conciliación, incidencia, propuesta o el detalle de la preboleta);
- * "Marcar todos" usa `POST /notificaciones/leidas` sin ids.
+ * Avisos (la campana): `GET /notificaciones`.
+ * - Al entrar a la pestaña se marcan todos como leídos (`POST /notificaciones/leidas` sin ids) y el globo de
+ *   la pestaña se apaga. Los que llegan con la pestaña abierta también se marcan.
+ * - Durante esa visita se siguen resaltando los que eran nuevos, para que se distingan; al salir se olvida.
+ * - Tocar un aviso abre la pantalla donde se atiende (`/aviso` decide: conciliación, incidencia, propuesta
+ *   o el detalle de la preboleta).
+ * - La marca de leído es la misma que usa el panel web (`leida_at`): lo leído aquí sale leído allá.
  */
-import { useRouter, type Href } from "expo-router";
+import { useFocusEffect, useIsFocused, useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 
-import { useAvisos, useMarcarLeidos } from "@/api/consultas";
+import { useAvisos, useMarcarLeidos, useSinLeer } from "@/api/consultas";
 import type { Aviso } from "@/api/tipos";
 import { Encabezado } from "@/componentes/Encabezado";
-import { Cargando, Mensaje, MensajeError, Texto, Vacio } from "@/componentes/ui";
+import { Cargando, MensajeError, Texto, Vacio } from "@/componentes/ui";
 import { TIPO_INCIDENCIA, cuando } from "@/formato";
 import { rutaDeAviso } from "@/push/push";
 import { useTema } from "@/tema/tema";
 import { TACTIL_MIN, espacio, radio, tamano } from "@/tema/tipografia";
 
-function FilaAviso({ a, onPress }: { a: Aviso; onPress: () => void }) {
+function FilaAviso({ a, nuevo, onPress }: { a: Aviso; nuevo: boolean; onPress: () => void }) {
   const { c } = useTema();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${a.leida ? "" : "Sin leer. "}${a.mensaje}`}
+      accessibilityLabel={`${nuevo ? "Nuevo. " : ""}${a.mensaje}`}
       android_ripple={{ color: c.linea }}
       style={{
         flexDirection: "row",
@@ -29,16 +34,16 @@ function FilaAviso({ a, onPress }: { a: Aviso; onPress: () => void }) {
         padding: espacio.l,
         borderRadius: radio.tarjeta,
         borderWidth: 1,
-        borderColor: a.leida ? c.linea : c.acento,
-        backgroundColor: a.leida ? c.superficie : c.acentoSuave,
+        borderColor: nuevo ? c.acento : c.linea,
+        backgroundColor: nuevo ? c.acentoSuave : c.superficie,
         minHeight: TACTIL_MIN,
       }}
     >
       <View style={{ width: 10, paddingTop: 6 }}>
-        {!a.leida ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.acento }} /> : null}
+        {nuevo ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.acento }} /> : null}
       </View>
       <View style={{ flex: 1, gap: 4 }}>
-        <Texto peso={a.leida ? "normal" : "seminegrita"}>{a.mensaje}</Texto>
+        <Texto peso={nuevo ? "seminegrita" : "normal"}>{a.mensaje}</Texto>
         <Texto t={tamano.chico} color={c.apagado}>
           {cuando(a.creado_at)}
           {a.folio ? ` · ${a.folio}` : ""}
@@ -53,11 +58,39 @@ export default function Avisos() {
   const { c } = useTema();
   const router = useRouter();
   const avisos = useAvisos();
-  const marcar = useMarcarLeidos();
-  const sinLeer = (avisos.data ?? []).filter((a) => !a.leida).length;
+  const { data: conteo } = useSinLeer();
+  const { mutate: marcar, isPending: marcando, isError: falloMarcar, error: errorMarcar, reset: reiniciarMarcar } = useMarcarLeidos();
+  const enfocada = useIsFocused();
+  /** Los que estaban sin leer al verlos en esta visita (siguen resaltados aunque ya se marcaron). */
+  const [nuevos, setNuevos] = useState<ReadonlySet<number>>(new Set());
+
+  const lista = avisos.data ?? [];
+  const sinLeerCargados = lista.filter((a) => !a.leida).map((a) => a.id).join(",");
+  const hayPorMarcar = (conteo?.total ?? 0) > 0 || sinLeerCargados !== "";
+
+  // Con la pestaña a la vista, todo lo sin leer se marca como leído (también lo que llega mientras tanto).
+  // Si falla, no se reintenta en bucle: se muestra el error y se vuelve a intentar en la siguiente visita.
+  useEffect(() => {
+    if (!enfocada || !hayPorMarcar || marcando || falloMarcar) return;
+    const ids = sinLeerCargados ? sinLeerCargados.split(",").map(Number) : [];
+    marcar(undefined, { onSuccess: () => setNuevos((antes) => new Set([...antes, ...ids])) });
+  }, [enfocada, hayPorMarcar, marcando, falloMarcar, sinLeerCargados, marcar]);
+
+  // Al salir de la pestaña se olvida qué era nuevo.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setNuevos(new Set());
+        reiniciarMarcar();
+      },
+      [reiniciarMarcar],
+    ),
+  );
+
+  const esNuevo = (a: Aviso) => !a.leida || nuevos.has(a.id);
+  const cuantosNuevos = lista.filter(esNuevo).length;
 
   const abrir = (a: Aviso) => {
-    if (!a.leida) marcar.mutate([a.id]);
     // Misma regla que al tocar un push: la pantalla donde se atiende el aviso (o el detalle de la preboleta).
     const ruta = rutaDeAviso(a);
     if (ruta) router.push(ruta as Href);
@@ -65,28 +98,21 @@ export default function Avisos() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.fondo }}>
-      <Encabezado etiqueta={sinLeer > 0 ? `${sinLeer} sin leer` : "Todo leído"} titulo="Avisos" />
+      <Encabezado
+        etiqueta={cuantosNuevos > 0 ? `${cuantosNuevos} ${cuantosNuevos === 1 ? "nuevo" : "nuevos"}` : "Todo leído"}
+        titulo="Avisos"
+      />
       <FlatList
-        data={avisos.data ?? []}
+        data={lista}
         keyExtractor={(a) => String(a.id)}
         contentContainerStyle={{ padding: espacio.l, gap: espacio.m }}
         ListHeaderComponent={
-          <View style={{ gap: espacio.m }}>
-            {avisos.error ? <MensajeError error={avisos.error} onReintentar={() => void avisos.refetch()} /> : null}
-            {marcar.error ? <MensajeError error={marcar.error} /> : null}
-            {sinLeer > 0 ? (
-              <Pressable
-                onPress={() => marcar.mutate(undefined)}
-                disabled={marcar.isPending}
-                accessibilityRole="button"
-                style={{ alignSelf: "flex-end", minHeight: TACTIL_MIN, justifyContent: "center", paddingHorizontal: espacio.s }}
-              >
-                <Texto peso="negrita" color={c.acento}>
-                  {marcar.isPending ? "Marcando…" : "Marcar todos como leídos"}
-                </Texto>
-              </Pressable>
-            ) : null}
-          </View>
+          avisos.error || errorMarcar ? (
+            <View style={{ gap: espacio.m }}>
+              {avisos.error ? <MensajeError error={avisos.error} onReintentar={() => void avisos.refetch()} /> : null}
+              {errorMarcar ? <MensajeError error={errorMarcar} onReintentar={reiniciarMarcar} /> : null}
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           avisos.isPending ? (
@@ -95,12 +121,7 @@ export default function Avisos() {
             <Vacio texto="No tienes avisos." />
           )
         }
-        ListFooterComponent={
-          (avisos.data?.length ?? 0) > 0 ? (
-            <Mensaje tipo="info" texto="Las incidencias y propuestas se resuelven por ahora en el panel; aquí abres su preboleta." />
-          ) : undefined
-        }
-        renderItem={({ item }) => <FilaAviso a={item} onPress={() => abrir(item)} />}
+        renderItem={({ item }) => <FilaAviso a={item} nuevo={esNuevo(item)} onPress={() => abrir(item)} />}
         refreshControl={<RefreshControl refreshing={avisos.isRefetching} onRefresh={() => void avisos.refetch()} colors={[c.acento]} />}
       />
     </View>

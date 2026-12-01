@@ -603,6 +603,11 @@ export function useMarcarLeidos() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids?: number[]) => api.post<Marcados>("/notificaciones/leidas", ids ? { ids } : {}),
+    // "Todos": el globo de la pestaña se apaga de inmediato, sin esperar la recarga.
+    onMutate: (ids?: number[]) => {
+      if (!ids) qc.setQueryData<SinLeer>(claves.sinLeer, (d) => (d ? { ...d, total: 0 } : d));
+    },
+    // `claves.avisos` es prefijo de `claves.sinLeer`: recarga la lista y el número del globo.
     onSuccess: () => qc.invalidateQueries({ queryKey: claves.avisos }),
   });
 }
