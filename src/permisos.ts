@@ -12,6 +12,12 @@ export const esBasculista = (yo: Yo) => yo.roles.includes("Basculista");
 /** La pestaña "Leer QR" solo es para quien opera la báscula. */
 export const puedeLeerQr = (yo: Yo) => esAdmin(yo) || esBasculista(yo);
 
+/**
+ * Básculas de Inicio: el Basculista solo ve la de SU unidad. El Admin ve todas y el Comprador (también si
+ * además es Basculista) sigue viéndolas todas. Es solo de presentación: `GET /basculas` regresa todas.
+ */
+export const soloBasculaPropia = (yo: Yo) => esBasculista(yo) && !esAdmin(yo) && !esComprador(yo);
+
 /** Incidencias de cantidad: las ve y las resuelve cualquier Comprador (de cualquier unidad) o un Admin. */
 export const puedeVerIncidencias = (yo: Yo) => esAdmin(yo) || esComprador(yo);
 

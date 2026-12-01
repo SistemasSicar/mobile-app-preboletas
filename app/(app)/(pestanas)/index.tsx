@@ -4,6 +4,7 @@
  * y búsqueda rápida sobre la lista ya cargada (folio, proveedor, fruta). Jalar hacia abajo recarga.
  * Junto al título, las toneladas que entraron hoy (`kg_recibidos_hoy` de `GET /resumen`, con lo que la persona ve).
  * Botón flotante: Comprador, nueva preboleta; Basculista, escanear QR; Admin, las dos opciones con texto.
+ * El Basculista solo ve la báscula de su unidad (`soloBasculaPropia`); Admin y Comprador, todas.
  */
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -17,7 +18,7 @@ import { ALTO_BOTON_FLOTANTE, BotonFlotante, type OpcionFlotante } from "@/compo
 import { TarjetaBascula, TarjetaPreboleta } from "@/componentes/Tarjetas";
 import { Cargando, MensajeError, Pildora, Texto, Vacio } from "@/componentes/ui";
 import { hoyMexico, toneladas } from "@/formato";
-import { alcancePreboletas, puedeCrearPreboleta, puedeLeerQr } from "@/permisos";
+import { alcancePreboletas, puedeCrearPreboleta, puedeLeerQr, soloBasculaPropia } from "@/permisos";
 import { useYo } from "@/sesion/Sesion";
 import { useTema } from "@/tema/tema";
 import { TACTIL_MIN, espacio, fuente, radio, tamano } from "@/tema/tipografia";
@@ -74,6 +75,12 @@ export default function Inicio() {
 
   const elementos = useMemo(() => preboletas.data?.elementos ?? [], [preboletas.data]);
 
+  const soloPropia = soloBasculaPropia(yo);
+  const basculasVisibles = useMemo(
+    () => (basculas.data ?? []).filter((b) => !soloPropia || b.unidad_negocio_id === yo.unidad_negocio_id),
+    [basculas.data, soloPropia, yo.unidad_negocio_id],
+  );
+
   // Lo que pasa los filtros de unidad y búsqueda (las píldoras cuentan sobre esto).
   const base = useMemo(() => {
     const q = normalizar(busqueda.trim());
@@ -91,10 +98,10 @@ export default function Inicio() {
     return {
       hoy: elementos.filter((p) => p.fecha_llegada === hoy).length,
       atrasadas: preboletas.data?.atrasadas ?? 0,
-      enBascula: (basculas.data ?? []).filter((b) => b.estatus === "OCUPADO").length,
+      enBascula: basculasVisibles.filter((b) => b.estatus === "OCUPADO").length,
       incidencias: elementos.reduce((s, p) => s + p.incidencias_pendientes, 0),
     };
-  }, [elementos, preboletas.data, basculas.data]);
+  }, [elementos, preboletas.data, basculasVisibles]);
 
   const recargando = preboletas.isRefetching || basculas.isRefetching;
   const recargar = () => {
@@ -108,7 +115,7 @@ export default function Inicio() {
       {/* Básculas */}
       <View style={{ gap: espacio.s }}>
         <Texto peso="negrita" t={tamano.mini} color={c.apagado} estilo={{ letterSpacing: 1, paddingHorizontal: espacio.l }}>
-          BÁSCULAS
+          {basculasVisibles.length === 1 ? "BÁSCULA" : "BÁSCULAS"}
         </Texto>
         {basculas.error ? (
           <View style={{ paddingHorizontal: espacio.l }}>
@@ -116,7 +123,7 @@ export default function Inicio() {
           </View>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espacio.m, paddingHorizontal: espacio.l }}>
-            {(basculas.data ?? []).map((b) => (
+            {basculasVisibles.map((b) => (
               <TarjetaBascula
                 key={b.unidad_negocio_id}
                 b={b}
@@ -170,7 +177,7 @@ export default function Inicio() {
 
       {unidad !== null ? (
         <Texto t={tamano.chico} color={c.apagado} estilo={{ paddingHorizontal: espacio.l }}>
-          Solo {basculas.data?.find((b) => b.unidad_negocio_id === unidad)?.unidad}. Toca la báscula otra vez para ver todas.
+          Solo {basculasVisibles.find((b) => b.unidad_negocio_id === unidad)?.unidad}. Toca la báscula otra vez para ver todas.
         </Texto>
       ) : null}
 
