@@ -3,7 +3,9 @@
  * Las rutas son las REALES de la API (ver `/openapi.json`); no se inventan rutas ni campos.
  * Las llaves (`claves`) también las usa el tiempo real para invalidar lo que cambió.
  */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import type { Catalogos } from "@/sugerencia";
 
 import { api } from "./cliente";
 import type {
@@ -41,6 +43,7 @@ import type {
   PropuestaCreada,
   Resumen,
   SinLeer,
+  SugerenciaProveedor,
   TipoPago,
 } from "./tipos";
 
@@ -389,23 +392,51 @@ export function useDescartarBoleta(incidenciaId: number) {
 // Crear preboleta (Fase 2). Proveedores y frutas salen de Dataverse a través de la API.
 // ----------------------------------------------------------------------
 
+// Opciones de los catálogos, compartidas por los hooks y por `useCargarSugerencia` (que los pide fuera de un hook).
+const consultaUnidades = queryOptions({ queryKey: claves.unidades, queryFn: () => api.get<Unidad[]>("/unidades"), staleTime: CATALOGO });
+const consultaFrutas = queryOptions({ queryKey: claves.frutas, queryFn: () => api.get<FrutaD365[]>("/frutas?limite=50"), staleTime: CATALOGO });
+const consultaTiposCaja = (productoCodigo: string) =>
+  queryOptions({
+    queryKey: claves.tiposCaja(productoCodigo),
+    queryFn: () => api.get<TipoCaja[]>(`/tipos-caja?producto_codigo=${encodeURIComponent(productoCodigo)}`),
+    staleTime: CATALOGO,
+  });
+
 export function useUnidades() {
-  return useQuery({ queryKey: claves.unidades, queryFn: () => api.get<Unidad[]>("/unidades"), staleTime: CATALOGO });
+  return useQuery(consultaUnidades);
 }
 
 /** Frutas admitidas (conjunto de producción MP en D365). */
 export function useFrutas() {
-  return useQuery({ queryKey: claves.frutas, queryFn: () => api.get<FrutaD365[]>("/frutas?limite=50"), staleTime: CATALOGO });
+  return useQuery(consultaFrutas);
 }
 
 /** Cajas activas permitidas para la fruta elegida. */
 export function useTiposCaja(productoCodigo: string | null) {
-  return useQuery({
-    queryKey: claves.tiposCaja(productoCodigo ?? ""),
-    queryFn: () => api.get<TipoCaja[]>(`/tipos-caja?producto_codigo=${encodeURIComponent(productoCodigo ?? "")}`),
-    enabled: !!productoCodigo,
-    staleTime: CATALOGO,
-  });
+  return useQuery({ ...consultaTiposCaja(productoCodigo ?? ""), enabled: !!productoCodigo });
+}
+
+/**
+ * Al ELEGIR un proveedor: su sugerencia de unidad, fruta y caja (`GET /proveedores/{cuenta}/sugerencia`) y los
+ * catálogos con los que se valida (`src/sugerencia.ts`). Manda `unidad_d365` con el `sitio` que ya trajo la
+ * búsqueda (la API no vuelve a consultar D365); sin sitio, no lo manda.
+ * - Si la sugerencia falla, `sugerencia: null`: no se llena nada y la captura sigue igual.
+ * - La app pide las cajas por fruta: se piden las de la fruta sugerida (de la caché si ya están).
+ * Nunca lanza error. Quien la llama descarta la respuesta si la persona ya eligió otro proveedor.
+ */
+export function useCargarSugerencia() {
+  const qc = useQueryClient();
+  return async (proveedor: ProveedorD365): Promise<{ sugerencia: SugerenciaProveedor | null; catalogos: Catalogos }> => {
+    const ruta = `/proveedores/${encodeURIComponent(proveedor.cuenta)}/sugerencia${consulta({ unidad_d365: proveedor.sitio ?? undefined })}`;
+    const [sugerencia, unidades, frutas] = await Promise.all([
+      api.get<SugerenciaProveedor>(ruta).catch(() => null),
+      qc.fetchQuery(consultaUnidades).catch(() => [] as Unidad[]),
+      qc.fetchQuery(consultaFrutas).catch(() => [] as FrutaD365[]),
+    ]);
+    const fruta = sugerencia?.producto_codigo;
+    const cajas = fruta ? await qc.fetchQuery(consultaTiposCaja(fruta)).catch(() => [] as TipoCaja[]) : [];
+    return { sugerencia, catalogos: { unidades, frutas, cajas } };
+  };
 }
 
 /** Búsqueda de proveedores en D365 (nombre o cuenta). Solo con 2 letras o más. */

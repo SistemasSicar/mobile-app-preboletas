@@ -3,7 +3,10 @@
  * (`frontend-panel-preboletas/src/components/FormNuevaPreboleta.tsx`); la API vuelve a validar todo.
  *
  * - Proveedor: búsqueda en D365 (mínimo 2 letras, espera de 300 ms). El nombre nunca lo escribe la persona.
- *   Al elegirlo se propone su sitio de compra como unidad.
+ *   Al ELEGIRLO (no mientras se escribe) se piden sus datos sugeridos (`GET /proveedores/{cuenta}/sugerencia`)
+ *   y se llenan, editables, unidad, fruta y caja con la regla de `src/sugerencia.ts` (copia de la del panel).
+ *   Si se cambia de proveedor, lo llenado solo se reemplaza o se vacía; lo elegido a mano se respeta. Si la
+ *   consulta falla no se llena nada. La nota "Datos tomados de su última preboleta" va sin folio.
  * - Fruta (se elige sola si hay una) → cajas permitidas para esa fruta.
  * - Kilos o cajas, con equivalencias y rango mín–máx con la tolerancia (`src/calculos.ts`).
  * - Fecha de llegada: hoy y los 6 días siguientes (hora de México).
@@ -13,11 +16,12 @@
  * - Admin puede asignar otro comprador.
  */
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 
 import {
   useBuscarProveedores,
+  useCargarSugerencia,
   useCompradores,
   useCrearPreboleta,
   useFrutas,
@@ -34,6 +38,7 @@ import { BarraAccion, Boton, Cargando, Mensaje, MensajeError, Seccion, Tarjeta, 
 import { diasProximos, entero, kg, numero, precioTxt } from "@/formato";
 import { esAdmin, puedeCrearPreboleta } from "@/permisos";
 import { useYo } from "@/sesion/Sesion";
+import { aplicarSugerencia, type Autollenado, type CamposSugeribles, SIN_AUTOLLENADO } from "@/sugerencia";
 import { useTema } from "@/tema/tema";
 import { espacio, tamano } from "@/tema/tipografia";
 
@@ -64,10 +69,25 @@ export default function NuevaPreboletaPantalla() {
   }, [busqueda]);
   const proveedores = useBuscarProveedores(busquedaEnviada);
   const [proveedor, setProveedor] = useState<ProveedorD365 | null>(null);
+  const cargarSugerencia = useCargarSugerencia();
 
-  const [unidad, setUnidad] = useState<number | null>(null);
-  const [fruta, setFruta] = useState<string | null>(null);
-  const [caja, setCaja] = useState<number | null>(null);
+  // Unidad, fruta y caja van juntas (como texto, igual que en el panel): al elegir el proveedor se llenan con su
+  // sugerencia (editables). `auto` marca lo que se llenó solo; lo que se cambia a mano deja de contar como tal.
+  const [campos, setCampos] = useState<CamposSugeribles & { auto: Autollenado; nota: boolean }>({
+    unidad: "",
+    fruta: "",
+    cajaId: "",
+    auto: SIN_AUTOLLENADO,
+    nota: false,
+  });
+  const unidad = campos.unidad ? Number(campos.unidad) : null;
+  const fruta = campos.fruta || null;
+  const caja = campos.cajaId ? Number(campos.cajaId) : null;
+  const setUnidad = (v: number) => setCampos((c) => ({ ...c, unidad: String(v), auto: { ...c.auto, unidad: false } }));
+  const setCaja = (v: number) => setCampos((c) => ({ ...c, cajaId: String(v), auto: { ...c.auto, caja: false } }));
+  // Cada elección de proveedor tiene su número: la respuesta de uno anterior se descarta.
+  const sugerenciaVigente = useRef(0);
+  const [sugiriendo, setSugiriendo] = useState(false);
   const [negociacion, setNegociacion] = useState<Negociacion>("kilos");
   const [cantidadTexto, setCantidadTexto] = useState("");
   const dias = useMemo(() => diasProximos(7), []);
@@ -131,13 +151,28 @@ export default function NuevaPreboletaPantalla() {
     const p = proveedores.data?.find((x) => x.cuenta === cuenta);
     if (!p) return;
     setProveedor(p);
-    // Se propone la unidad del sitio de compra en D365, si existe.
-    if (p.sitio !== null && unidades.data?.some((u) => u.id === p.sitio)) setUnidad(p.sitio);
+    const n = ++sugerenciaVigente.current;
+    setSugiriendo(true);
+    void cargarSugerencia(p).then(({ sugerencia, catalogos }) => {
+      if (n !== sugerenciaVigente.current) return; // ya eligió otro proveedor (o lo quitó)
+      setSugiriendo(false);
+      setCampos((c) => {
+        const r = aplicarSugerencia(c, c.auto, sugerencia, catalogos);
+        return { ...r.campos, auto: r.auto, nota: r.nota };
+      });
+    });
+  };
+
+  const quitarProveedor = () => {
+    setProveedor(null);
+    sugerenciaVigente.current++; // la sugerencia que venía en camino ya no aplica
+    setSugiriendo(false);
+    setCampos((c) => ({ ...c, nota: false }));
   };
 
   const elegirFruta = (codigo: string) => {
-    setFruta(codigo);
-    setCaja(null); // Las cajas permitidas cambian con la fruta.
+    // Las cajas permitidas cambian con la fruta.
+    setCampos((c) => ({ ...c, fruta: codigo, cajaId: "", auto: { ...c.auto, fruta: false, caja: false } }));
   };
 
   const enviar = () => {
@@ -202,8 +237,17 @@ export default function NuevaPreboletaPantalla() {
                       ? `Sitio en D365: ${unidades.data?.find((u) => u.id === proveedor.sitio)?.nombre ?? proveedor.sitio}`
                       : "Sin sitio en D365: elige la unidad."}
                   </Texto>
+                  {sugiriendo ? (
+                    <Texto t={tamano.chico} color={c.apagado}>
+                      Buscando sus datos…
+                    </Texto>
+                  ) : campos.nota ? (
+                    <Texto t={tamano.chico} peso="seminegrita" color={c.info}>
+                      Datos tomados de su última preboleta (puedes cambiarlos).
+                    </Texto>
+                  ) : null}
                 </View>
-                <Boton texto="Cambiar proveedor" variante="secundario" onPress={() => setProveedor(null)} />
+                <Boton texto="Cambiar proveedor" variante="secundario" onPress={quitarProveedor} />
               </>
             ) : (
               <>

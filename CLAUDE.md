@@ -86,7 +86,7 @@ Responde siempre en **español**. Escribe en español los nombres de variables, 
 | Incidencias | Solo Admin o Comprador. Autorizar o rechazar sobre-entregas y faltantes; los cierres a mano solo se muestran | `GET /incidencias`, `POST /incidencias/{id}/{autorizar\|rechazar}` |
 | Propuestas | Propuesto vs. del día vs. vigente; resolver si `puede_resolver` | `GET /propuestas`, `POST /propuestas/{id}/{autorizar\|rechazar}` |
 | Conciliación | Lista (pendientes y resueltas) y pantalla por boleta: vincular a una preboleta (carga sin boleta o nueva carga) o marcar como no relacionada. Como el panel: tarjetas con las sugerencias del detalle (hasta 5) y arriba un buscador por folio o proveedor en la unidad de la boleta (desde 2 letras o 1 dígito, 300 ms; `src/busqueda.ts`). Las cargas salen de `cargas_sin_boleta` de la preboleta elegida | `GET /conciliaciones`, `GET /conciliaciones/{id}`, `GET /conciliaciones/{id}/preboletas?buscar=&limite=20`, `POST …/vincular`, `POST …/descartar` |
-| Nueva preboleta | Botón flotante "Nueva" en Inicio (Comprador o Admin). Proveedor y fruta de D365, caja permitida, kilos o cajas con rango, fecha (7 píldoras), comprador (Admin), precio del día y propuesta si se cambia | `GET /proveedores`, `GET /frutas`, `GET /unidades`, `GET /tipos-caja`, `GET /tipos-pago`, `GET /unidades/{u}/precio-dia/{fruta}`, `POST /preboletas` |
+| Nueva preboleta | Botón flotante "Nueva" en Inicio (Comprador o Admin). Proveedor y fruta de D365, caja permitida, kilos o cajas con rango, fecha (7 píldoras), comprador (Admin), precio del día y propuesta si se cambia. Al **elegir** el proveedor (no mientras se escribe) se llenan, editables, unidad, fruta y caja con su sugerencia (`unidad_d365` = su `sitio`, sin él si viene vacío), con la regla de `src/sugerencia.ts`: la fruta solo si está en `/frutas`, la caja solo activa y permitida; al cambiar de proveedor se reemplaza lo llenado solo y se respeta lo elegido a mano; si falla, no se llena nada. Nota "Datos tomados de su última preboleta" (sin folio) | `GET /proveedores`, `GET /proveedores/{cuenta}/sugerencia`, `GET /frutas`, `GET /unidades`, `GET /tipos-caja`, `GET /tipos-pago`, `GET /unidades/{u}/precio-dia/{fruta}`, `POST /preboletas` |
 
 - **Cancelar una propuesta no existe en la API:** una propuesta nueva para el mismo destino reemplaza a la pendiente.
 - **Avisos y push** abren la pantalla donde se **atiende** el aviso, por la pantalla puente `/aviso` (`app/(app)/aviso.tsx`):
@@ -352,6 +352,7 @@ mobile-app-preboletas/
 │   ├── calculos.ts         equivalencias kilos/cajas, rango, precio del día, enlace wa.me (igual al panel)
 │   ├── permisos.ts         qué ve cada rol (la API decide de verdad)
 │   ├── busqueda.ts         cuándo se busca mientras se escribe (COPIA de la regla del panel, ver §9)
+│   ├── sugerencia.ts       cómo se llenan unidad, fruta y caja al elegir el proveedor (COPIA de la regla del panel, ver §9)
 │   └── config.ts           variables EXPO_PUBLIC_ (único lugar donde se leen)
 ├── app.config.ts
 └── eas.json                perfiles development, preview (APK interno), production
@@ -387,6 +388,7 @@ mobile-app-preboletas/
    | App (`src/`) | Panel (`frontend-panel-preboletas/src/lib/`) |
    |---|---|
    | `busqueda.ts` (+ `busqueda.test.ts`) | `busqueda.ts` (+ `busqueda.test.ts`) |
+   | `sugerencia.ts` (+ `sugerencia.test.ts`) | `sugerencia.ts` (+ `sugerencia.test.ts`) |
 
    - Las pruebas de la app usan `node:test` (Node 24 quita los tipos) y corren con `npm test`, junto con las del plugin.
      Importan con extensión `.ts` (`allowImportingTsExtensions` en `tsconfig.json`); por eso las reglas copiadas no
