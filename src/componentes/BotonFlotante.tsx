@@ -4,12 +4,17 @@
  * - Con DOS (Admin, o quien sea Comprador y Basculista) el círculo abre las dos opciones, con ícono y texto,
  *   sobre un velo oscuro. Tocar el velo, el botón (ahora "cerrar") o "regresar" de Android las cierra.
  * Sin texto en el círculo, el `accessibilityLabel` dice qué hace.
+ *
+ * Se ve igual en claro y oscuro: verde SiCar (#00833E) con ícono y texto blancos, y sombra.
+ * - El fondo y la sombra van en un `View` y el `Pressable` va adentro. En Android, `android_ripple` con
+ *   `borderless: true` reemplaza el fondo de la vista: así el botón se veía transparente.
+ * - `elevation` solo dibuja sombra en la vista que tiene el fondo.
  */
 import { useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 
 import { useTema } from "@/tema/tema";
-import { espacio, radio } from "@/tema/tipografia";
+import { TACTIL_MIN, espacio, radio } from "@/tema/tipografia";
 import { Icono, type NombreIcono } from "./Iconos";
 import { Texto } from "./ui";
 
@@ -22,31 +27,64 @@ export interface OpcionFlotante {
   onPress: () => void;
 }
 
+/** Diámetro del círculo (más que los 48 dp mínimos: es la acción principal de Inicio). */
+const DIAMETRO = 56;
+
 /** Alto del círculo + margen: lo que la lista de abajo debe dejar libre para que la última tarjeta no quede tapada. */
-export const ALTO_BOTON_FLOTANTE = 56 + espacio.l;
+export const ALTO_BOTON_FLOTANTE = DIAMETRO + espacio.l;
 
 function Circulo({ icono, etiqueta, onPress, expandido }: { icono: NombreIcono; etiqueta: string; onPress: () => void; expandido?: boolean }) {
   const { c } = useTema();
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta}
-      accessibilityState={expandido === undefined ? undefined : { expanded: expandido }}
-      android_ripple={{ color: c.onda, borderless: true }}
-      style={({ pressed }) => ({
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        backgroundColor: c.acento,
-        alignItems: "center",
-        justifyContent: "center",
-        elevation: 4,
-        opacity: pressed ? 0.85 : 1,
-      })}
-    >
-      <Icono nombre={icono} color={c.acentoTexto} tamano={28} />
-    </Pressable>
+    <View style={{ width: DIAMETRO, height: DIAMETRO, borderRadius: DIAMETRO / 2, backgroundColor: c.flotante, elevation: 6 }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={etiqueta}
+        accessibilityState={expandido === undefined ? undefined : { expanded: expandido }}
+        android_ripple={{ color: c.onda }}
+        style={({ pressed }) => ({
+          flex: 1,
+          borderRadius: DIAMETRO / 2,
+          overflow: "hidden",
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        <Icono nombre={icono} color={c.sobreFlotante} tamano={28} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** Opción con ícono y texto (cuando hay dos): mismo verde, en píldora. */
+function OpcionConTexto({ o, onPress }: { o: OpcionFlotante; onPress: () => void }) {
+  const { c } = useTema();
+  return (
+    <View style={{ borderRadius: radio.pildora, backgroundColor: c.flotante, elevation: 6 }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={o.etiqueta}
+        android_ripple={{ color: c.onda }}
+        style={({ pressed }) => ({
+          minHeight: TACTIL_MIN,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: espacio.s,
+          paddingHorizontal: espacio.l,
+          borderRadius: radio.pildora,
+          overflow: "hidden",
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        <Icono nombre={o.icono} color={c.sobreFlotante} />
+        <Texto peso="negrita" color={c.sobreFlotante}>
+          {o.texto}
+        </Texto>
+      </Pressable>
+    </View>
   );
 }
 
@@ -89,30 +127,14 @@ export function BotonFlotante({ opciones }: { opciones: OpcionFlotante[] }) {
       <View style={[posicion, { alignItems: "flex-end", gap: espacio.m }]}>
         {abierto
           ? opciones.map((o) => (
-              <Pressable
+              <OpcionConTexto
                 key={o.texto}
+                o={o}
                 onPress={() => {
                   setAbierto(false);
                   o.onPress();
                 }}
-                accessibilityRole="button"
-                accessibilityLabel={o.etiqueta}
-                android_ripple={{ color: c.onda }}
-                style={({ pressed }) => ({
-                  minHeight: 48,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: espacio.s,
-                  paddingHorizontal: espacio.l,
-                  borderRadius: radio.pildora,
-                  backgroundColor: c.superficie,
-                  elevation: 3,
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                <Icono nombre={o.icono} color={c.acento} />
-                <Texto peso="negrita">{o.texto}</Texto>
-              </Pressable>
+              />
             ))
           : null}
         <Circulo

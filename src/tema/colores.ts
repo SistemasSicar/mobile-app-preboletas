@@ -63,6 +63,9 @@ export interface Colores {
   qrModulo: string;
   /** Velo detrás de un menú abierto (opciones del botón flotante). */
   velo: string;
+  /** Botón flotante de Inicio: verde SiCar con ícono y texto blancos, igual en claro y oscuro. */
+  flotante: string;
+  sobreFlotante: string;
 }
 
 const marca = {
@@ -85,6 +88,8 @@ const marca = {
   qrFondo: "#FFFFFF",
   qrModulo: "#000000",
   velo: "rgba(0,0,0,0.45)",
+  flotante: "#00833E", // Pantone 348 C
+  sobreFlotante: "#FFFFFF",
 };
 
 export const claro: Colores = {
