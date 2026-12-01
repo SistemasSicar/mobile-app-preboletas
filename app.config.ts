@@ -46,7 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: esDesarrollo ? "Preboletas (dev)" : "Preboletas",
   slug: "preboletas",
-  version: "1.0.1",
+  version: "1.0.2",
   orientation: "portrait",
   // Ícono propio de Preboletas (ver assets/iconos-sicar-farms/LEEME.md): registro en blanco sobre verde SiCar,
   // con las hojas del isologo como marca de agua. La fuente vectorial es icono-preboletas.svg.
