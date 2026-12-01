@@ -46,6 +46,7 @@ export type TipoPago = S["TipoPago"];
 export type TipoCaja = S["TipoCaja"];
 export type Unidad = S["Unidad"];
 export type ProveedorD365 = S["ProveedorD365"];
+export type SugerenciaProveedor = S["SugerenciaProveedor"];
 export type FrutaD365 = S["FrutaD365"];
 export type PrecioDia = S["PrecioDia"];
 export type NuevaPreboleta = S["NuevaPreboleta"];

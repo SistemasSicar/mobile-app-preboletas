@@ -16,7 +16,8 @@ export interface paths {
          * @description Lo llama el panel (o la app) al iniciar sesión y al renovar el token. Reconoce al colaborador
          *     LEYENDO la base (por su cuenta de Microsoft o, si aún no se vincula, por su correo) y devuelve su
          *     perfil, roles, permisos por unidad y canales de aviso. No depende de CoreAPI: la vinculación y la
-         *     copia de roles se le piden a CoreAPI en segundo plano, sin esperar su respuesta.
+         *     copia de roles se le piden a CoreAPI en segundo plano, sin esperar su respuesta, reenviándole
+         *     el mismo token del usuario (CoreAPI toma de él a la persona).
          *     403 `sin_vinculacion` si la cuenta no está dada de alta como colaborador.
          */
         get: operations["yo_yo_get"];
@@ -165,6 +166,31 @@ export interface paths {
          * @description Por nombre o cuenta. Siempre filtra empresa SIC y grupo MATPRIMA.
          */
         get: operations["proveedores_proveedores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proveedores/{cuenta}/sugerencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué llenar en la captura al elegir el proveedor (unidad, fruta y caja)
+         * @description Para compradores y Admin, al **elegir** el proveedor (no mientras se escribe). No consulta Dataverse.
+         *     - Unidad: `unidad_d365` si opera; si viene pero está sin implementar o en pausa, `null`. Si no viene (o
+         *       no es una unidad conocida), la de su última preboleta si opera.
+         *     - Fruta y caja: las de su última preboleta, de cualquier comprador; la caja solo si sigue activa y
+         *       permitida para esa fruta. Sin preboletas anteriores: `null`.
+         *     - Nunca se llenan cajas, kilos, precio, tipo de pago ni fecha, y no se devuelve el folio de la preboleta.
+         */
+        get: operations["sugerencia_proveedor_proveedores__cuenta__sugerencia_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -540,8 +566,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Detalle de una boleta por conciliar, con preboletas y cargas candidatas */
+        /**
+         * Detalle de una boleta por conciliar, con sugerencias de preboletas y cargas sin boleta
+         * @description `preboletas` trae solo unas pocas sugerencias (hasta 5): la preboleta que esperaba el motor y las del mismo
+         *     proveedor de la boleta, abiertas primero. Las demás se buscan en `GET /conciliaciones/{id}/preboletas`.
+         *     `cargas_sin_boleta` son todas las de la unidad (también sirven para lo que se encuentre buscando).
+         */
         get: operations["conciliacion_detalle_conciliaciones__incidencia_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conciliaciones/{incidencia_id}/preboletas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Buscar preboletas para ligar la boleta (folio o proveedor, en la unidad de la boleta)
+         * @description Solo preboletas de la unidad de la boleta. Los caracteres `%`, `_` y `\` se buscan como texto.
+         *     404 si no ves la conciliación; lista vacía si no puedes resolverla ahora (ya resuelta o sin permiso) o si
+         *     no escribiste nada. Sus cargas sin boleta vienen en el detalle (`cargas_sin_boleta`).
+         */
+        get: operations["conciliacion_buscar_conciliaciones__incidencia_id__preboletas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -597,7 +650,8 @@ export interface paths {
         };
         /**
          * Propuestas de precio
-         * @description Cada fila indica si tú puedes autorizarla (`puede_resolver`).
+         * @description Solo las que puedes ver: Admin, `autorizar_precios` en la unidad de la propuesta, quien la propuso y el
+         *     comprador dueño de la preboleta. Cada fila indica si tú puedes autorizarla (`puede_resolver`).
          */
         get: operations["lista_propuestas_propuestas_get"];
         put?: never;
@@ -2488,6 +2542,37 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * SugerenciaProveedor
+         * @description Datos para llenar (editables) la captura de una preboleta al elegir el proveedor. Nunca lleva el folio
+         *     ni otros datos de la preboleta de donde salen. `null` = no se llena ese campo.
+         */
+        SugerenciaProveedor: {
+            /**
+             * Unidad Negocio Id
+             * @description La de D365 (`unidad_d365`) si opera; si D365 no trae, la de su última preboleta si opera.
+             */
+            unidad_negocio_id: number | null;
+            /** Unidad Origen */
+            unidad_origen: ("d365" | "ultima_preboleta") | null;
+            /**
+             * Producto Codigo
+             * @description Fruta de su última preboleta. El cliente la usa solo si está en su lista de /frutas.
+             */
+            producto_codigo: string | null;
+            /** Producto Nombre */
+            producto_nombre: string | null;
+            /**
+             * Tipo Caja Id
+             * @description Caja de su última preboleta, si sigue activa y permitida.
+             */
+            tipo_caja_id: number | null;
+            /**
+             * De Ultima Preboleta
+             * @description Algún dato salió de su última preboleta (para la nota).
+             */
+            de_ultima_preboleta: boolean;
+        };
         /** TicketWs */
         TicketWs: {
             /**
@@ -3237,6 +3322,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProveedorD365"][];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    sugerencia_proveedor_proveedores__cuenta__sugerencia_get: {
+        parameters: {
+            query?: {
+                /** @description Sitio que trae D365 para el proveedor (`sitio` de GET /proveedores). */
+                unidad_d365?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Cuenta del proveedor (ej. MP2520). */
+                cuenta: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugerenciaProveedor"];
                 };
             };
             /** @description Token ausente, vencido o inválido. */
@@ -4695,6 +4851,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DetalleConciliacion"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    conciliacion_buscar_conciliaciones__incidencia_id__preboletas_get: {
+        parameters: {
+            query?: {
+                /** @description Folio (PB-0123 o 123), nombre o cuenta. */
+                buscar?: string;
+                limite?: number;
+            };
+            header?: never;
+            path: {
+                incidencia_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidataConciliacion"][];
                 };
             };
             /** @description Token ausente, vencido o inválido. */
