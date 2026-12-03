@@ -9,14 +9,15 @@
  *   consulta falla no se llena nada. La nota "Datos tomados de su última preboleta" va sin folio.
  * - Fruta (se elige sola si hay una) → cajas permitidas para esa fruta.
  * - Kilos o cajas, con equivalencias y rango mín–máx con la tolerancia (`src/calculos.ts`).
- * - Fecha de llegada: hoy y los 6 días siguientes (hora de México).
+ * - Fecha de llegada (`SelectorFechaLlegada`, regla de `src/fechas.ts`): hoy y los 6 días siguientes (hora de México);
+ *   el Admin también escribe otra fecha, incluso pasada. El comprador, solo de hoy en adelante (la API lo valida).
  * - Precio: el del día de (unidad, fruta, fecha). Vacío = el del día. Si se cambia el precio o el tipo,
  *   la API crea una propuesta que alguien autoriza; mientras tanto aplica el del día. Sin tolerancia
  *   para esa fruta en la unidad no se puede crear.
  * - Admin puede asignar otro comprador.
  */
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 
 import {
@@ -34,8 +35,10 @@ import type { ProveedorD365 } from "@/api/tipos";
 import { cajasEquivalentes, decimalesValidos, difiereDelDia, kilosEquivalentes, leerDecimal, rango, superaTope } from "@/calculos";
 import { Encabezado } from "@/componentes/Encabezado";
 import { CampoTexto, Interruptor, ListaOpciones, Selector, useTecladoAbierto } from "@/componentes/formularios";
+import { SelectorFechaLlegada } from "@/componentes/SelectorFechaLlegada";
 import { BarraAccion, Boton, Cargando, Mensaje, MensajeError, Seccion, Tarjeta, Texto } from "@/componentes/ui";
-import { diasProximos, entero, kg, numero, precioTxt } from "@/formato";
+import { fechaMinimaLlegada, fechaPermitida } from "@/fechas";
+import { entero, hoyMexico, kg, numero, precioTxt } from "@/formato";
 import { esAdmin, puedeCrearPreboleta } from "@/permisos";
 import { useYo } from "@/sesion/Sesion";
 import { aplicarSugerencia, type Autollenado, type CamposSugeribles, SIN_AUTOLLENADO } from "@/sugerencia";
@@ -90,8 +93,7 @@ export default function NuevaPreboletaPantalla() {
   const [sugiriendo, setSugiriendo] = useState(false);
   const [negociacion, setNegociacion] = useState<Negociacion>("kilos");
   const [cantidadTexto, setCantidadTexto] = useState("");
-  const dias = useMemo(() => diasProximos(7), []);
-  const [fecha, setFecha] = useState(dias[0]!.fecha);
+  const [fecha, setFecha] = useState(() => hoyMexico());
   const [comprador, setComprador] = useState<number>(NINGUNO);
   const [tipoPago, setTipoPago] = useState<number>(NINGUNO);
   const [precioTexto, setPrecioTexto] = useState("");
@@ -144,6 +146,7 @@ export default function NuevaPreboletaPantalla() {
     !frutaElegida && "la fruta",
     !cajaElegida && "la caja",
     errorCantidad && "la cantidad",
+    (!fecha || !fechaPermitida(fecha, fechaMinimaLlegada(admin, hoyMexico()))) && "la fecha de llegada",
   ].filter(Boolean) as string[];
   const puedeEnviar = faltantes.length === 0 && !errorPrecio && !sinTolerancia;
 
@@ -366,7 +369,7 @@ export default function NuevaPreboletaPantalla() {
                     : "Elige la caja para ver las equivalencias."
               }
             />
-            <Selector etiqueta="Fecha de llegada" opciones={dias.map((d) => ({ valor: d.fecha, texto: d.texto }))} valor={fecha} onCambio={setFecha} />
+            <SelectorFechaLlegada admin={admin} valor={fecha} onCambio={setFecha} />
             <Interruptor texto="Múltiples cargas" ayuda="Llegará en varios camiones." valor={multiples} onCambio={setMultiples} />
           </Tarjeta>
         </Seccion>

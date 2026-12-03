@@ -456,7 +456,8 @@ export function usePrecioDia(unidad: number | null, fruta: string | null, fecha:
     queryKey: claves.precioDia(unidad ?? 0, fruta ?? "", fecha),
     queryFn: () =>
       api.get<PrecioDia>(`/unidades/${unidad}/precio-dia/${encodeURIComponent(fruta ?? "")}?fecha=${encodeURIComponent(fecha)}`),
-    enabled: unidad !== null && !!fruta,
+    // Sin fecha (el Admin escribe una que aún no es válida) no se consulta.
+    enabled: unidad !== null && !!fruta && !!fecha,
   });
 }
 
