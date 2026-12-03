@@ -304,7 +304,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Editar una preboleta pendiente (su comprador o un Admin)
+         * @description Cambia cantidad y tipo de negociación (kilos o cajas), caja y fecha de llegada; todo opcional.
+         *     Solo con la preboleta **pendiente**: sin cargas activas (las canceladas no cuentan) y sin camión en báscula.
+         *     Mínimo y máximo se recalculan con la tolerancia de la propia preboleta. Si la preboleta sigue el precio
+         *     del día, al cambiar la fecha toma el del nuevo día (o queda sin precio); con precio propio lo conserva.
+         *     Deja un movimiento por cada campo que cambió, con el valor anterior y el nuevo.
+         */
+        patch: operations["editar_preboletas__preboleta_id__patch"];
         trace?: never;
     };
     "/preboletas/{preboleta_id}/multiples-cargas": {
@@ -1055,6 +1063,11 @@ export interface components {
             cambiar_comprador: boolean;
             /** Operar Bascula */
             operar_bascula: boolean;
+            /**
+             * Editar
+             * @description Su comprador o un Admin, y la preboleta pendiente (sin cargas ni camión).
+             */
+            editar: boolean;
         };
         /** Aviso */
         Aviso: {
@@ -1428,6 +1441,32 @@ export interface components {
             bascula: components["schemas"]["EstadoBasculaPreboleta"];
             acciones: components["schemas"]["Acciones"];
         };
+        /**
+         * EdicionPreboleta
+         * @description Todo opcional: lo que no se manda no cambia.
+         */
+        EdicionPreboleta: {
+            /**
+             * Tipo Negociacion
+             * @description Si cambia, también hay que mandar `cantidad`.
+             */
+            tipo_negociacion?: ("kilos" | "cajas") | null;
+            /**
+             * Cantidad
+             * @description Kilos o cajas, según tipo_negociacion (el nuevo o el actual).
+             */
+            cantidad?: number | string | null;
+            /**
+             * Tipo Caja Id
+             * @description Activa y permitida para la fruta. En kilos, las cajas se recalculan.
+             */
+            tipo_caja_id?: number | null;
+            /**
+             * Fecha Llegada
+             * @description Comprador: hoy o después; Admin: también fechas pasadas (400 fecha_pasada).
+             */
+            fecha_llegada?: string | null;
+        };
         /** Entrega */
         Entrega: {
             /** Canal */
@@ -1793,7 +1832,7 @@ export interface components {
             cantidad: number | string;
             /**
              * Fecha Llegada
-             * @description Vacío = hoy (México).
+             * @description Vacío = hoy (México). Comprador: hoy o después; Admin: también fechas pasadas (400 fecha_pasada).
              */
             fecha_llegada?: string | null;
             /**
@@ -3829,6 +3868,95 @@ export interface operations {
             };
             /** @description No existe o no es visible para tu rol. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    editar_preboletas__preboleta_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preboleta_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EdicionPreboleta"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description validacion, caja_no_permitida o fecha_pasada (solo un Admin usa fechas pasadas). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description sin_permiso: no es su comprador ni Admin (el basculista nunca edita). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No está pendiente: preboleta_con_cargas, preboleta_en_bascula o preboleta_cerrada. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
