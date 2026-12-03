@@ -11,6 +11,16 @@ export function fechaMinimaLlegada(admin: boolean, hoy: string): string | undefi
   return admin ? undefined : hoy;
 }
 
+/**
+ * Fecha más temprana al EDITAR: la regla de crear, pero la fecha que ya tiene la preboleta siempre se
+ * acepta aunque haya pasado (si un Admin la puso), para poder cambiar lo demás sin tocarla.
+ */
+export function fechaMinimaEdicion(minima: string | undefined, actual: string): string | undefined {
+  if (minima === undefined) return undefined;
+  const dia = actual.slice(0, 10);
+  return dia < minima ? dia : minima;
+}
+
 /** ¿La fecha cumple el mínimo? (las fechas YYYY-MM-DD se comparan como texto) */
 export function fechaPermitida(fecha: string, minima: string | undefined): boolean {
   return minima === undefined || fecha >= minima;

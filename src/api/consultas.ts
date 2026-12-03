@@ -18,6 +18,7 @@ import type {
   Creado,
   DetalleConciliacion,
   DetallePreboleta,
+  EdicionPreboleta,
   FrutaD365,
   IncidenciaCantidad,
   ListaMovimientos,
@@ -255,6 +256,15 @@ export function useMultiplesCargas(preboletaId: number) {
   const recargar = useRecargarPreboleta();
   return useMutation({
     mutationFn: (activar: boolean) => api.patch<Ok>(`/preboletas/${preboletaId}/multiples-cargas`, { activar }),
+    onSuccess: () => recargar(preboletaId),
+  });
+}
+
+/** Editar cantidad, caja y fecha de una preboleta pendiente (`PATCH /preboletas/{id}`; 409 si ya no lo está). */
+export function useEditarPreboleta(preboletaId: number) {
+  const recargar = useRecargarPreboleta();
+  return useMutation({
+    mutationFn: (datos: EdicionPreboleta) => api.patch<Ok>(`/preboletas/${preboletaId}`, datos),
     onSuccess: () => recargar(preboletaId),
   });
 }

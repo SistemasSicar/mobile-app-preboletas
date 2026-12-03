@@ -50,6 +50,7 @@ export type SugerenciaProveedor = S["SugerenciaProveedor"];
 export type FrutaD365 = S["FrutaD365"];
 export type PrecioDia = S["PrecioDia"];
 export type NuevaPreboleta = S["NuevaPreboleta"];
+export type EdicionPreboleta = S["EdicionPreboleta"];
 export type PreboletaCreada = S["PreboletaCreada"];
 export type IncidenciaCantidad = S["IncidenciaCantidad"];
 export type ListaConciliaciones = S["ListaConciliaciones"];

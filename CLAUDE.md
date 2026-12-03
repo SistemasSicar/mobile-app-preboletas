@@ -81,7 +81,7 @@ Responde siempre en **español**. Escribe en español los nombres de variables, 
 | Pantalla | Qué hace | API |
 |---|---|---|
 | Detalle: QR | "Ver QR y compartir": QR en pantalla (codifica `qr_url`), mensaje editable, **Enviar por WhatsApp** (`wa.me` sin número) y **Compartir enlace** (hoja de Android) | `qr_url` de `GET /preboletas/{id}` |
-| Detalle: acciones | Según `acciones`: proponer precio (`proponer_precio`), múltiples cargas, **cerrar a mano** (observación obligatoria), **cambiar comprador** (Admin). En cada carga: proponer precio (`proponer_precio_carga`) y **corregir cajas** (`operar_bascula`, motivo obligatorio) | `POST /preboletas/{id}/propuestas`, `POST /recepciones/{id}/propuestas`, `PATCH /preboletas/{id}/multiples-cargas`, `POST /preboletas/{id}/cierre-manual`, `PATCH /preboletas/{id}/comprador`, `POST /recepciones/{id}/corregir-cajas` |
+| Detalle: acciones | Según `acciones`: **editar** (`editar`: su comprador o Admin y la preboleta pendiente; cantidad en kilos o cajas con equivalencias y rango con su tolerancia, caja permitida para la fruta y fecha de llegada; resumen y "Sí, guardar" en la misma tarjeta; regla en `src/edicion.ts`), proponer precio (`proponer_precio`), múltiples cargas, **cerrar a mano** (observación obligatoria), **cambiar comprador** (Admin). En cada carga: proponer precio (`proponer_precio_carga`) y **corregir cajas** (`operar_bascula`, motivo obligatorio) | `PATCH /preboletas/{id}` (409 `preboleta_con_cargas`, `preboleta_en_bascula` o `preboleta_cerrada`; 400 `fecha_pasada`), `POST /preboletas/{id}/propuestas`, `POST /recepciones/{id}/propuestas`, `PATCH /preboletas/{id}/multiples-cargas`, `POST /preboletas/{id}/cierre-manual`, `PATCH /preboletas/{id}/comprador`, `POST /recepciones/{id}/corregir-cajas` |
 | Pendientes | Pestaña **"Incidencias"** (`(pestanas)/pendientes.tsx`): tarjeta "Pendiente para ti" y las tres listas con su contador; el globo de la pestaña es la suma | `GET /resumen` |
 | Incidencias | Solo Admin o Comprador. Autorizar o rechazar sobre-entregas y faltantes; los cierres a mano solo se muestran | `GET /incidencias`, `POST /incidencias/{id}/{autorizar\|rechazar}` |
 | Propuestas | Propuesto vs. del día vs. vigente; resolver si `puede_resolver` | `GET /propuestas`, `POST /propuestas/{id}/{autorizar\|rechazar}` |
@@ -353,6 +353,8 @@ mobile-app-preboletas/
 │   ├── permisos.ts         qué ve cada rol (la API decide de verdad)
 │   ├── busqueda.ts         cuándo se busca mientras se escribe (COPIA de la regla del panel, ver §9)
 │   ├── sugerencia.ts       cómo se llenan unidad, fruta y caja al elegir el proveedor (COPIA de la regla del panel, ver §9)
+│   ├── edicion.ts          editar preboleta: qué cambió y el resumen para confirmar (COPIA de la regla del panel, ver §9)
+│   ├── fechas.ts           fecha de llegada: el comprador desde hoy, el Admin también pasadas (misma regla del panel, ver §9)
 │   └── config.ts           variables EXPO_PUBLIC_ (único lugar donde se leen)
 ├── app.config.ts
 └── eas.json                perfiles development, preview (APK interno), production
@@ -389,6 +391,8 @@ mobile-app-preboletas/
    |---|---|
    | `busqueda.ts` (+ `busqueda.test.ts`) | `busqueda.ts` (+ `busqueda.test.ts`) |
    | `sugerencia.ts` (+ `sugerencia.test.ts`) | `sugerencia.ts` (+ `sugerencia.test.ts`) |
+   | `edicion.ts` (+ `edicion.test.ts`) | `edicion.ts` (+ `edicion.test.ts`) |
+   | `fechas.ts` (+ `fechas.test.ts`): fecha mínima al crear y al editar | `permisos.ts` (`fechaMinimaLlegada`) y `edicion.ts` (`fechaMinimaEdicion`) |
 
    - Las pruebas de la app usan `node:test` (Node 24 quita los tipos) y corren con `npm test`, junto con las del plugin.
      Importan con extensión `.ts` (`allowImportingTsExtensions` en `tsconfig.json`); por eso las reglas copiadas no

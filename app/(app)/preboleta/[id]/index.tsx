@@ -152,7 +152,7 @@ export default function DetallePreboletaPantalla() {
           <CompartirQr p={p} />
         </Seccion>
 
-        {d.acciones.proponer_precio || d.acciones.multiples_cargas || d.acciones.cerrar_a_mano || d.acciones.cambiar_comprador ? (
+        {d.acciones.editar || d.acciones.proponer_precio || d.acciones.multiples_cargas || d.acciones.cerrar_a_mano || d.acciones.cambiar_comprador ? (
           <Seccion titulo="Acciones">
             <AccionesPreboleta d={d} />
           </Seccion>
