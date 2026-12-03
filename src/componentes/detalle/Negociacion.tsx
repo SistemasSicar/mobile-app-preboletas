@@ -26,6 +26,7 @@ import { fechaMinimaEdicion, fechaMinimaLlegada, fechaPermitida } from "@/fechas
 import { entero, hoyMexico, kg, numero, precioTxt } from "@/formato";
 import { esAdmin } from "@/permisos";
 import { useYo } from "@/sesion/Sesion";
+import { cajasPermitidas } from "@/sugerencia";
 import { useTema } from "@/tema/tema";
 import { espacio, tamano } from "@/tema/tipografia";
 import { CampoTexto, ConfirmarCambio, Desplegable, Selector } from "../formularios";
@@ -144,7 +145,7 @@ function FormCerrarAMano({ p, cerrar }: { p: PreboletaCompleta; cerrar: () => vo
 
 /**
  * Editar una preboleta pendiente: cantidad (kilos o cajas, con equivalencias y rango con SU tolerancia, como en
- * Nueva preboleta), caja (solo las permitidas para la fruta) y fecha de llegada (`SelectorFechaLlegada`, con la
+ * Nueva preboleta), caja (solo las permitidas para la fruta y la unidad de la preboleta) y fecha de llegada (`SelectorFechaLlegada`, con la
  * fecha actual siempre disponible). "Revisar cambios" muestra el resumen y pide "Sí, guardar" en la misma tarjeta.
  */
 function FormEditar({ p }: { p: PreboletaCompleta }) {
@@ -169,7 +170,7 @@ function FormEditar({ p }: { p: PreboletaCompleta }) {
     };
 
   // La caja actual siempre se ofrece, aunque ya no esté activa o permitida (la API no la valida si no cambia).
-  const permitidas = (tiposCaja.data ?? []).filter((t) => t.activo);
+  const permitidas = cajasPermitidas(tiposCaja.data ?? [], p.producto_codigo, String(p.unidad_negocio_id));
   const cajas = permitidas.some((t) => t.id === actual.caja.id) ? permitidas : [{ ...actual.caja }, ...permitidas];
   const caja = cajas.find((t) => t.id === cajaId) ?? actual.caja;
   const cantidad = leerDecimal(cantidadTexto);

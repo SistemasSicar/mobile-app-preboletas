@@ -4,7 +4,9 @@
  *
  * - Proveedor: búsqueda en D365 (mínimo 2 letras, espera de 300 ms). El nombre nunca lo escribe la persona.
  *   Al ELEGIRLO (no mientras se escribe) se piden sus datos sugeridos (`GET /proveedores/{cuenta}/sugerencia`)
- *   y se llenan, editables, unidad, fruta y caja con la regla de `src/sugerencia.ts` (copia de la del panel).
+ *   y se llenan, editables, unidad, fruta, caja y tipo de negociación con la regla de `src/sugerencia.ts` (copia de
+ *   la del panel). Las cajas que se ofrecen son las activas y permitidas para la fruta y la unidad; si cambia
+ *   cualquiera de las dos y la caja ya no aplica, se vacía.
  *   Si se cambia de proveedor, lo llenado solo se reemplaza o se vacía; lo elegido a mano se respeta. Si la
  *   consulta falla no se llena nada. La nota "Datos tomados de su última preboleta" va sin folio.
  * - Fruta (se elige sola si hay una) → cajas permitidas para esa fruta.
@@ -41,11 +43,20 @@ import { fechaMinimaLlegada, fechaPermitida } from "@/fechas";
 import { entero, hoyMexico, kg, numero, precioTxt } from "@/formato";
 import { esAdmin, puedeCrearPreboleta } from "@/permisos";
 import { useYo } from "@/sesion/Sesion";
-import { aplicarSugerencia, type Autollenado, type CamposSugeribles, SIN_AUTOLLENADO } from "@/sugerencia";
+import {
+  aplicarSugerencia,
+  type Autollenado,
+  cajasPermitidas,
+  cajaVigente,
+  type CamposSugeribles,
+  NEGOCIACION_INICIAL,
+  SIN_AUTOLLENADO,
+  type TipoNegociacion,
+} from "@/sugerencia";
 import { useTema } from "@/tema/tema";
 import { espacio, tamano } from "@/tema/tipografia";
 
-type Negociacion = "kilos" | "cajas";
+type Negociacion = TipoNegociacion;
 
 /** 0 en los selectores = "Yo" (comprador) o "Del día" (tipo de pago). */
 const NINGUNO = 0;
@@ -74,24 +85,34 @@ export default function NuevaPreboletaPantalla() {
   const [proveedor, setProveedor] = useState<ProveedorD365 | null>(null);
   const cargarSugerencia = useCargarSugerencia();
 
-  // Unidad, fruta y caja van juntas (como texto, igual que en el panel): al elegir el proveedor se llenan con su
+  // Unidad, fruta, caja y negociación van juntas (igual que en el panel): al elegir el proveedor se llenan con su
   // sugerencia (editables). `auto` marca lo que se llenó solo; lo que se cambia a mano deja de contar como tal.
   const [campos, setCampos] = useState<CamposSugeribles & { auto: Autollenado; nota: boolean }>({
     unidad: "",
     fruta: "",
     cajaId: "",
+    tipoNegociacion: NEGOCIACION_INICIAL,
     auto: SIN_AUTOLLENADO,
     nota: false,
   });
   const unidad = campos.unidad ? Number(campos.unidad) : null;
   const fruta = campos.fruta || null;
   const caja = campos.cajaId ? Number(campos.cajaId) : null;
-  const setUnidad = (v: number) => setCampos((c) => ({ ...c, unidad: String(v), auto: { ...c.auto, unidad: false } }));
+  const negociacion = campos.tipoNegociacion;
+  // Al cambiar la unidad, la caja se queda solo si sigue permitida (la lista de la fruta ya trae sus unidades).
+  const setUnidad = (v: number) =>
+    setCampos((c) => ({
+      ...c,
+      unidad: String(v),
+      cajaId: cajaVigente(c.cajaId, tiposCaja.data ?? [], c.fruta || (frutaElegida ?? ""), String(v)),
+      auto: { ...c.auto, unidad: false },
+    }));
   const setCaja = (v: number) => setCampos((c) => ({ ...c, cajaId: String(v), auto: { ...c.auto, caja: false } }));
+  const setNegociacion = (v: Negociacion) =>
+    setCampos((c) => ({ ...c, tipoNegociacion: v, auto: { ...c.auto, tipoNegociacion: false } }));
   // Cada elección de proveedor tiene su número: la respuesta de uno anterior se descarta.
   const sugerenciaVigente = useRef(0);
   const [sugiriendo, setSugiriendo] = useState(false);
-  const [negociacion, setNegociacion] = useState<Negociacion>("kilos");
   const [cantidadTexto, setCantidadTexto] = useState("");
   const [fecha, setFecha] = useState(() => hoyMexico());
   const [comprador, setComprador] = useState<number>(NINGUNO);
@@ -104,8 +125,8 @@ export default function NuevaPreboletaPantalla() {
   // Si solo hay una fruta admitida, se elige sola (sin guardar estado: se deriva).
   const frutaElegida = fruta ?? (frutas.data?.length === 1 ? frutas.data[0]!.codigo : null);
   const tiposCaja = useTiposCaja(frutaElegida);
-  const cajasPermitidas = (tiposCaja.data ?? []).filter((t) => t.activo);
-  const cajaElegida = cajasPermitidas.find((t) => t.id === caja) ?? (cajasPermitidas.length === 1 ? cajasPermitidas[0] : undefined);
+  const cajasOfrecidas = cajasPermitidas(tiposCaja.data ?? [], frutaElegida ?? "", campos.unidad);
+  const cajaElegida = cajasOfrecidas.find((t) => t.id === caja) ?? (cajasOfrecidas.length === 1 ? cajasOfrecidas[0] : undefined);
 
   const precioDia = usePrecioDia(unidad, frutaElegida, fecha);
   const dia = precioDia.data;
@@ -174,8 +195,13 @@ export default function NuevaPreboletaPantalla() {
   };
 
   const elegirFruta = (codigo: string) => {
-    // Las cajas permitidas cambian con la fruta.
-    setCampos((c) => ({ ...c, fruta: codigo, cajaId: "", auto: { ...c.auto, fruta: false, caja: false } }));
+    // Las cajas permitidas cambian con la fruta: la elegida se queda solo si también aplica a la nueva.
+    setCampos((c) => ({
+      ...c,
+      fruta: codigo,
+      cajaId: cajaVigente(c.cajaId, tiposCaja.data ?? [], codigo, c.unidad),
+      auto: { ...c.auto, fruta: false },
+    }));
   };
 
   const enviar = () => {
@@ -325,12 +351,15 @@ export default function NuevaPreboletaPantalla() {
                 <MensajeError error={tiposCaja.error} onReintentar={() => void tiposCaja.refetch()} />
               ) : tiposCaja.isPending ? (
                 <Cargando texto="Cargando cajas…" />
-              ) : cajasPermitidas.length === 0 ? (
-                <Mensaje tipo="aviso" texto="Ninguna caja permitida para esta fruta: pídela al Admin." />
+              ) : cajasOfrecidas.length === 0 ? (
+                <Mensaje
+                  tipo="aviso"
+                  texto={`Ninguna caja permitida para esta fruta${campos.unidad ? " en esta unidad" : ""}: pídela al Admin.`}
+                />
               ) : (
                 <Selector
                   etiqueta="Caja"
-                  opciones={cajasPermitidas.map((t) => ({ valor: t.id, texto: `${t.nombre} (${numero(t.kg_por_caja)} kg)` }))}
+                  opciones={cajasOfrecidas.map((t) => ({ valor: t.id, texto: `${t.nombre} (${numero(t.kg_por_caja)} kg)` }))}
                   valor={cajaElegida?.id ?? null}
                   onCambio={setCaja}
                   ayuda={intentado && !cajaElegida ? "Elige la caja." : undefined}
