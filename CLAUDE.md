@@ -81,12 +81,12 @@ Responde siempre en **español**. Escribe en español los nombres de variables, 
 | Pantalla | Qué hace | API |
 |---|---|---|
 | Detalle: QR | "Ver QR y compartir": QR en pantalla (codifica `qr_url`), mensaje editable, **Enviar por WhatsApp** (`wa.me` sin número) y **Compartir enlace** (hoja de Android) | `qr_url` de `GET /preboletas/{id}` |
-| Detalle: acciones | Según `acciones`: proponer precio (`proponer_precio`), múltiples cargas, **cerrar a mano** (observación obligatoria), **cambiar comprador** (Admin). En cada carga: proponer precio (`proponer_precio_carga`) y **corregir cajas** (`operar_bascula`, motivo obligatorio) | `POST /preboletas/{id}/propuestas`, `POST /recepciones/{id}/propuestas`, `PATCH /preboletas/{id}/multiples-cargas`, `POST /preboletas/{id}/cierre-manual`, `PATCH /preboletas/{id}/comprador`, `POST /recepciones/{id}/corregir-cajas` |
+| Detalle: acciones | Según `acciones`: **editar** (`editar`: su comprador o Admin y la preboleta pendiente; cantidad en kilos o cajas con equivalencias y rango con su tolerancia, caja permitida para la fruta y la unidad de la preboleta y fecha de llegada; resumen y "Sí, guardar" en la misma tarjeta; regla en `src/edicion.ts`), proponer precio (`proponer_precio`), múltiples cargas, **cerrar a mano** (observación obligatoria), **cambiar comprador** (Admin). En cada carga: proponer precio (`proponer_precio_carga`) y **corregir cajas** (`operar_bascula`, motivo obligatorio) | `PATCH /preboletas/{id}` (409 `preboleta_con_cargas`, `preboleta_en_bascula` o `preboleta_cerrada`; 400 `fecha_pasada`), `POST /preboletas/{id}/propuestas`, `POST /recepciones/{id}/propuestas`, `PATCH /preboletas/{id}/multiples-cargas`, `POST /preboletas/{id}/cierre-manual`, `PATCH /preboletas/{id}/comprador`, `POST /recepciones/{id}/corregir-cajas` |
 | Pendientes | Pestaña **"Incidencias"** (`(pestanas)/pendientes.tsx`): tarjeta "Pendiente para ti" y las tres listas con su contador; el globo de la pestaña es la suma | `GET /resumen` |
 | Incidencias | Solo Admin o Comprador. Autorizar o rechazar sobre-entregas y faltantes; los cierres a mano solo se muestran | `GET /incidencias`, `POST /incidencias/{id}/{autorizar\|rechazar}` |
 | Propuestas | Propuesto vs. del día vs. vigente; resolver si `puede_resolver` | `GET /propuestas`, `POST /propuestas/{id}/{autorizar\|rechazar}` |
-| Conciliación | Lista (pendientes y resueltas) y pantalla por boleta: vincular a una preboleta (carga sin boleta o nueva carga) o marcar como no relacionada | `GET /conciliaciones`, `GET /conciliaciones/{id}`, `POST …/vincular`, `POST …/descartar` |
-| Nueva preboleta | Botón flotante "Nueva" en Inicio (Comprador o Admin). Proveedor y fruta de D365, caja permitida, kilos o cajas con rango, fecha (7 píldoras), comprador (Admin), precio del día y propuesta si se cambia | `GET /proveedores`, `GET /frutas`, `GET /unidades`, `GET /tipos-caja`, `GET /tipos-pago`, `GET /unidades/{u}/precio-dia/{fruta}`, `POST /preboletas` |
+| Conciliación | Lista (pendientes y resueltas) y pantalla por boleta: vincular a una preboleta (carga sin boleta o nueva carga) o marcar como no relacionada. Como el panel: tarjetas con las sugerencias del detalle (hasta 5) y arriba un buscador por folio o proveedor en la unidad de la boleta (desde 2 letras o 1 dígito, 300 ms; `src/busqueda.ts`). Las cargas salen de `cargas_sin_boleta` de la preboleta elegida | `GET /conciliaciones`, `GET /conciliaciones/{id}`, `GET /conciliaciones/{id}/preboletas?buscar=&limite=20`, `POST …/vincular`, `POST …/descartar` |
+| Nueva preboleta | Botón flotante "Nueva" en Inicio (Comprador o Admin). Proveedor y fruta de D365, caja permitida (activa, para la fruta y para la unidad; si cambia la fruta o la unidad y ya no aplica, se vacía), kilos o cajas con rango, fecha (7 píldoras desde hoy; el Admin también escribe otra fecha, incluso pasada: `src/fechas.ts`), comprador (Admin), precio del día y propuesta si se cambia. Al **elegir** el proveedor (no mientras se escribe) se llenan, editables, unidad, fruta, caja y tipo de negociación (kilos o cajas; nunca la cantidad) con su sugerencia (`unidad_d365` = su `sitio`, sin él si viene vacío), con la regla de `src/sugerencia.ts`: la fruta solo si está en `/frutas`, la caja solo activa y permitida para la fruta y la unidad sugerida; al cambiar de proveedor se reemplaza lo llenado solo y se respeta lo elegido a mano; si falla, no se llena nada. Nota "Datos tomados de su última preboleta" (sin folio) | `GET /proveedores`, `GET /proveedores/{cuenta}/sugerencia`, `GET /frutas`, `GET /unidades`, `GET /tipos-caja`, `GET /tipos-pago`, `GET /unidades/{u}/precio-dia/{fruta}`, `POST /preboletas` |
 
 - **Cancelar una propuesta no existe en la API:** una propuesta nueva para el mismo destino reemplaza a la pendiente.
 - **Avisos y push** abren la pantalla donde se **atiende** el aviso, por la pantalla puente `/aviso` (`app/(app)/aviso.tsx`):
@@ -193,7 +193,7 @@ Una app instalada **no puede guardar secretos**. Por eso obtiene el token direct
   (`plugins/conCertificadosApi.js`). El certificado **público** va en `certificados/api_preboletas_AAAAMMDD.crt`
   (fecha de vencimiento); caben dos a la vez para renovar sin cortar el servicio. Procedimiento en `certificados/LEEME.md`.
   Sin certificado, el build de preview/production se detiene. **Nunca** una llave privada en el repositorio.
-  Pruebas del plugin: `npm test`.
+  Pruebas del plugin: `npm test` (corre también las de `src/*.test.ts`, ver §9).
 - **Credenciales de push (Firebase / FCM):**
   - La cuenta de servicio de FCM es secreta. Se sube a **EAS** (`eas credentials`), **nunca** al repositorio.
   - `google-services.json` va fuera de Git y se pasa como archivo de EAS.
@@ -351,6 +351,10 @@ mobile-app-preboletas/
 │   ├── formato.ts          fechas, números y folios
 │   ├── calculos.ts         equivalencias kilos/cajas, rango, precio del día, enlace wa.me (igual al panel)
 │   ├── permisos.ts         qué ve cada rol (la API decide de verdad)
+│   ├── busqueda.ts         cuándo se busca mientras se escribe (COPIA de la regla del panel, ver §9)
+│   ├── sugerencia.ts       cómo se llenan unidad, fruta, caja y negociación al elegir el proveedor, y qué cajas se ofrecen (COPIA de la regla del panel, ver §9)
+│   ├── edicion.ts          editar preboleta: qué cambió y el resumen para confirmar (COPIA de la regla del panel, ver §9)
+│   ├── fechas.ts           fecha de llegada: el comprador desde hoy, el Admin también pasadas (misma regla del panel, ver §9)
 │   └── config.ts           variables EXPO_PUBLIC_ (único lugar donde se leen)
 ├── app.config.ts
 └── eas.json                perfiles development, preview (APK interno), production
@@ -380,3 +384,16 @@ mobile-app-preboletas/
    | Build de desarrollo | `eas build --profile development --platform android` |
    | APK de prueba | `eas build --profile preview --platform android` |
    | Producción | `eas build --profile production --platform android` |
+8. **Reglas copiadas del panel:** estos archivos son **copia** de la regla del panel. Si cambia la regla, cámbiala
+   **en los dos** (con sus pruebas):
+
+   | App (`src/`) | Panel (`frontend-panel-preboletas/src/lib/`) |
+   |---|---|
+   | `busqueda.ts` (+ `busqueda.test.ts`) | `busqueda.ts` (+ `busqueda.test.ts`) |
+   | `sugerencia.ts` (+ `sugerencia.test.ts`) | `sugerencia.ts` (+ `sugerencia.test.ts`) |
+   | `edicion.ts` (+ `edicion.test.ts`) | `edicion.ts` (+ `edicion.test.ts`) |
+   | `fechas.ts` (+ `fechas.test.ts`): fecha mínima al crear y al editar | `permisos.ts` (`fechaMinimaLlegada`) y `edicion.ts` (`fechaMinimaEdicion`) |
+
+   - Las pruebas de la app usan `node:test` (Node 24 quita los tipos) y corren con `npm test`, junto con las del plugin.
+     Importan con extensión `.ts` (`allowImportingTsExtensions` en `tsconfig.json`); por eso las reglas copiadas no
+     importan nada de la app salvo tipos (`import type`).

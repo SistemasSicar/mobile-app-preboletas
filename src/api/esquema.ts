@@ -16,7 +16,8 @@ export interface paths {
          * @description Lo llama el panel (o la app) al iniciar sesión y al renovar el token. Reconoce al colaborador
          *     LEYENDO la base (por su cuenta de Microsoft o, si aún no se vincula, por su correo) y devuelve su
          *     perfil, roles, permisos por unidad y canales de aviso. No depende de CoreAPI: la vinculación y la
-         *     copia de roles se le piden a CoreAPI en segundo plano, sin esperar su respuesta.
+         *     copia de roles se le piden a CoreAPI en segundo plano, sin esperar su respuesta, reenviándole
+         *     el mismo token del usuario (CoreAPI toma de él a la persona).
          *     403 `sin_vinculacion` si la cuenta no está dada de alta como colaborador.
          */
         get: operations["yo_yo_get"];
@@ -107,10 +108,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tipos de caja (y frutas permitidas) */
+        /**
+         * Tipos de caja (y frutas y unidades permitidas)
+         * @description Una caja se ofrece y se acepta al crear o editar solo si está activa, permitida para la fruta y
+         *     permitida en la unidad. Con `producto_codigo` y `unidad_negocio_id` llegan solo esas.
+         */
         get: operations["tipos_caja_tipos_caja_get"];
         put?: never;
-        /** Nueva caja (Admin) */
+        /** Nueva caja (Admin); nace permitida en todas las unidades */
         post: operations["crear_caja_tipos_caja_post"];
         delete?: never;
         options?: never;
@@ -153,6 +158,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tipos-caja/{caja_id}/unidades/{unidad_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Permitir la caja en una unidad (Admin)
+         * @description Si ya estaba permitida, responde `Ok` sin cambios. Deja un movimiento `tipo_caja` con la unidad.
+         */
+        put: operations["permitir_unidad_tipos_caja__caja_id__unidades__unidad_id__put"];
+        post?: never;
+        /**
+         * Ya no permitir la caja en una unidad (Admin)
+         * @description Siempre se puede: las preboletas ya creadas conservan su caja. Deja de ofrecerse y aceptarse al crear
+         *     o al cambiar la caja de una preboleta de esa unidad. Deja un movimiento `tipo_caja` con la unidad.
+         */
+        delete: operations["quitar_unidad_tipos_caja__caja_id__unidades__unidad_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/proveedores": {
         parameters: {
             query?: never;
@@ -165,6 +195,32 @@ export interface paths {
          * @description Por nombre o cuenta. Siempre filtra empresa SIC y grupo MATPRIMA.
          */
         get: operations["proveedores_proveedores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proveedores/{cuenta}/sugerencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué llenar en la captura al elegir el proveedor (unidad, fruta, caja y tipo de negociación)
+         * @description Para compradores y Admin, al **elegir** el proveedor (no mientras se escribe). No consulta Dataverse.
+         *     - Unidad: `unidad_d365` si opera; si viene pero está sin implementar o en pausa, `null`. Si no viene (o
+         *       no es una unidad conocida), la de su última preboleta si opera.
+         *     - Fruta, caja y tipo de negociación: los de su última preboleta, de cualquier comprador. La caja solo si
+         *       sigue activa, permitida para esa fruta y permitida en la unidad sugerida (sin unidad sugerida, `null`).
+         *       Sin preboletas anteriores: `null`.
+         *     - Nunca se llena la cantidad (cajas o kilos), el precio, el tipo de pago ni la fecha, y no se devuelve el folio.
+         */
+        get: operations["sugerencia_proveedor_proveedores__cuenta__sugerencia_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -278,7 +334,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Editar una preboleta pendiente (su comprador o un Admin)
+         * @description Cambia cantidad y tipo de negociación (kilos o cajas), caja y fecha de llegada; todo opcional.
+         *     Solo con la preboleta **pendiente**: sin cargas activas (las canceladas no cuentan) y sin camión en báscula.
+         *     Mínimo y máximo se recalculan con la tolerancia de la propia preboleta. Si la preboleta sigue el precio
+         *     del día, al cambiar la fecha toma el del nuevo día (o queda sin precio); con precio propio lo conserva.
+         *     Deja un movimiento por cada campo que cambió, con el valor anterior y el nuevo.
+         */
+        patch: operations["editar_preboletas__preboleta_id__patch"];
         trace?: never;
     };
     "/preboletas/{preboleta_id}/multiples-cargas": {
@@ -540,8 +604,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Detalle de una boleta por conciliar, con preboletas y cargas candidatas */
+        /**
+         * Detalle de una boleta por conciliar, con sugerencias de preboletas y cargas sin boleta
+         * @description `preboletas` trae solo unas pocas sugerencias (hasta 5): la preboleta que esperaba el motor y las del mismo
+         *     proveedor de la boleta, abiertas primero. Las demás se buscan en `GET /conciliaciones/{id}/preboletas`.
+         *     `cargas_sin_boleta` son todas las de la unidad (también sirven para lo que se encuentre buscando).
+         */
         get: operations["conciliacion_detalle_conciliaciones__incidencia_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conciliaciones/{incidencia_id}/preboletas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Buscar preboletas para ligar la boleta (folio o proveedor, en la unidad de la boleta)
+         * @description Solo preboletas de la unidad de la boleta. Los caracteres `%`, `_` y `\` se buscan como texto.
+         *     404 si no ves la conciliación; lista vacía si no puedes resolverla ahora (ya resuelta o sin permiso) o si
+         *     no escribiste nada. Sus cargas sin boleta vienen en el detalle (`cargas_sin_boleta`).
+         */
+        get: operations["conciliacion_buscar_conciliaciones__incidencia_id__preboletas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -597,7 +688,8 @@ export interface paths {
         };
         /**
          * Propuestas de precio
-         * @description Cada fila indica si tú puedes autorizarla (`puede_resolver`).
+         * @description Solo las que puedes ver: Admin, `autorizar_precios` en la unidad de la propuesta, quien la propuso y el
+         *     comprador dueño de la preboleta. Cada fila indica si tú puedes autorizarla (`puede_resolver`).
          */
         get: operations["lista_propuestas_propuestas_get"];
         put?: never;
@@ -1001,6 +1093,11 @@ export interface components {
             cambiar_comprador: boolean;
             /** Operar Bascula */
             operar_bascula: boolean;
+            /**
+             * Editar
+             * @description Su comprador o un Admin, y la preboleta pendiente (sin cargas ni camión).
+             */
+            editar: boolean;
         };
         /** Aviso */
         Aviso: {
@@ -1374,6 +1471,32 @@ export interface components {
             bascula: components["schemas"]["EstadoBasculaPreboleta"];
             acciones: components["schemas"]["Acciones"];
         };
+        /**
+         * EdicionPreboleta
+         * @description Todo opcional: lo que no se manda no cambia.
+         */
+        EdicionPreboleta: {
+            /**
+             * Tipo Negociacion
+             * @description Si cambia, también hay que mandar `cantidad`.
+             */
+            tipo_negociacion?: ("kilos" | "cajas") | null;
+            /**
+             * Cantidad
+             * @description Kilos o cajas, según tipo_negociacion (el nuevo o el actual).
+             */
+            cantidad?: number | string | null;
+            /**
+             * Tipo Caja Id
+             * @description Activa y permitida para la fruta. En kilos, las cajas se recalculan.
+             */
+            tipo_caja_id?: number | null;
+            /**
+             * Fecha Llegada
+             * @description Comprador: hoy o después; Admin: también fechas pasadas (400 fecha_pasada).
+             */
+            fecha_llegada?: string | null;
+        };
         /** Entrega */
         Entrega: {
             /** Canal */
@@ -1739,7 +1862,7 @@ export interface components {
             cantidad: number | string;
             /**
              * Fecha Llegada
-             * @description Vacío = hoy (México).
+             * @description Vacío = hoy (México). Comprador: hoy o después; Admin: también fechas pasadas (400 fecha_pasada).
              */
             fecha_llegada?: string | null;
             /**
@@ -2488,6 +2611,42 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * SugerenciaProveedor
+         * @description Datos para llenar (editables) la captura de una preboleta al elegir el proveedor. Nunca lleva el folio
+         *     ni otros datos de la preboleta de donde salen. `null` = no se llena ese campo.
+         */
+        SugerenciaProveedor: {
+            /**
+             * Unidad Negocio Id
+             * @description La de D365 (`unidad_d365`) si opera; si D365 no trae, la de su última preboleta si opera.
+             */
+            unidad_negocio_id: number | null;
+            /** Unidad Origen */
+            unidad_origen: ("d365" | "ultima_preboleta") | null;
+            /**
+             * Producto Codigo
+             * @description Fruta de su última preboleta. El cliente la usa solo si está en su lista de /frutas.
+             */
+            producto_codigo: string | null;
+            /** Producto Nombre */
+            producto_nombre: string | null;
+            /**
+             * Tipo Caja Id
+             * @description Caja de su última preboleta, si sigue activa, permitida para la fruta y permitida en la unidad sugerida (sin unidad sugerida, null).
+             */
+            tipo_caja_id: number | null;
+            /**
+             * Tipo Negociacion
+             * @description Kilos o cajas, como su última preboleta. La cantidad nunca se llena.
+             */
+            tipo_negociacion: ("kilos" | "cajas") | null;
+            /**
+             * De Ultima Preboleta
+             * @description Algún dato salió de su última preboleta (para la nota).
+             */
+            de_ultima_preboleta: boolean;
+        };
         /** TicketWs */
         TicketWs: {
             /**
@@ -2515,6 +2674,11 @@ export interface components {
              * @description Frutas con las que se permite esta caja.
              */
             frutas: components["schemas"]["FrutaCaja"][];
+            /**
+             * Unidades
+             * @description Unidades donde se permite esta caja.
+             */
+            unidades: components["schemas"]["UnidadCaja"][];
         };
         /** TipoMovimiento */
         TipoMovimiento: {
@@ -2554,6 +2718,13 @@ export interface components {
              * @description Tiene fecha de implementación: sus boletas se ligan.
              */
             opera: boolean;
+        };
+        /** UnidadCaja */
+        UnidadCaja: {
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2876,6 +3047,8 @@ export interface operations {
             query?: {
                 /** @description Solo las cajas permitidas para esta fruta. */
                 producto_codigo?: string | null;
+                /** @description Solo las cajas permitidas en esta unidad. */
+                unidad_negocio_id?: number | null;
                 /** @description Solo Admin: también las desactivadas. */
                 incluir_inactivas?: boolean;
             };
@@ -3217,6 +3390,138 @@ export interface operations {
             };
         };
     };
+    permitir_unidad_tipos_caja__caja_id__unidades__unidad_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caja_id: number;
+                unidad_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description La caja o la unidad no existe. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    quitar_unidad_tipos_caja__caja_id__unidades__unidad_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caja_id: number;
+                unidad_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description La caja no existe o no estaba permitida en esa unidad. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
     proveedores_proveedores_get: {
         parameters: {
             query?: {
@@ -3237,6 +3542,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProveedorD365"][];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    sugerencia_proveedor_proveedores__cuenta__sugerencia_get: {
+        parameters: {
+            query?: {
+                /** @description Sitio que trae D365 para el proveedor (`sitio` de GET /proveedores). */
+                unidad_d365?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Cuenta del proveedor (ej. MP2520). */
+                cuenta: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugerenciaProveedor"];
                 };
             };
             /** @description Token ausente, vencido o inválido. */
@@ -3673,6 +4049,95 @@ export interface operations {
             };
             /** @description No existe o no es visible para tu rol. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    editar_preboletas__preboleta_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preboleta_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EdicionPreboleta"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description validacion, caja_no_permitida o fecha_pasada (solo un Admin usa fechas pasadas). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description sin_permiso: no es su comprador ni Admin (el basculista nunca edita). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No está pendiente: preboleta_con_cargas, preboleta_en_bascula o preboleta_cerrada. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4695,6 +5160,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DetalleConciliacion"];
+                };
+            };
+            /** @description Token ausente, vencido o inválido. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Sin el rol o el permiso necesario. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description No existe o no es visible para tu rol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Base de datos o servicio externo no disponible; reintentar. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    conciliacion_buscar_conciliaciones__incidencia_id__preboletas_get: {
+        parameters: {
+            query?: {
+                /** @description Folio (PB-0123 o 123), nombre o cuenta. */
+                buscar?: string;
+                limite?: number;
+            };
+            header?: never;
+            path: {
+                incidencia_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidataConciliacion"][];
                 };
             };
             /** @description Token ausente, vencido o inválido. */
